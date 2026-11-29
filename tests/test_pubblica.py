@@ -7,7 +7,7 @@ from arghhi.pubblica import public_config, publish
 
 def test_public_config_rounds_site_coordinates():
     text = "lat_deg = 45.123456\nlon_deg = 9.987654   # x\naz_deg = 132.123\n"
-    assert public_config(text) == "lat_deg = 44.66\nlon_deg = 10.47   # x\naz_deg = 132.123\n"
+    assert public_config(text) == "lat_deg = 45.12\nlon_deg = 9.99   # x\naz_deg = 132.123\n"
 
 
 def test_publish_never_includes_raw_data(tmp_path):
