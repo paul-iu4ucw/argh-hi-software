@@ -1,0 +1,32 @@
+{
+  "site": "Bibbiano (Reggio Emilia)",
+  "az_deg": 132.0,
+  "el_deg": 57.0,
+  "beam_fwhm_deg": 14.77,
+  "start_unix": 1795948297.5001984,
+  "end_unix": 1795967055.5184512,
+  "integrations": 3745,
+  "rejected": 244,
+  "off_integrations": 780,
+  "velocity_range_kms": [
+    -121.0,
+    119.0
+  ],
+  "l_start_end": [
+    41.94866350141769,
+    84.96712859152672
+  ],
+  "b_start_end": [
+    26.899796029157304,
+    -33.90749604633371
+  ],
+  "median_sample_rms_lsb": 1.5001240968704224,
+  "off_corrected_with_hi4pi": true,
+  "hi4pi": {
+    "r": 0.972306706704842,
+    "tsys_apparent_k": 647.8251333501414
+  },
+  "tsys_measured_k": 372.0,
+  "antenna_efficiency": 0.5742290331902554,
+  "pointing_fit": null
+}

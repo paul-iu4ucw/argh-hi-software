@@ -1,0 +1,3 @@
+id,sito,azimut_gradi,elevazione_gradi,fascio_fwhm_gradi,tsys_k,correlazione_hi4pi,efficienza,profili,profili_affidabili,b_min,b_max
+20261121-1755,Bibbiano (Reggio Emilia),295.0,56.0,14.77,207.0,0.994,0.574,13,13,-0.03,17.97
+20261129-1131,Bibbiano (Reggio Emilia),132.0,57.0,14.77,372.0,0.972,0.574,31,25,-32.83,25.82

@@ -1,0 +1,48 @@
+# Drift scan del 21/11/2026, spettri da 5 s recuperati dalla prima analisi (dati grezzi non disponibili).
+# Il file delle 16:58 e' escluso: il ricevitore era in uno stato diverso (potenza piu' che doppia).
+# I metadati SigMF non contengono sito e puntamento: vanno indicati qui.
+
+[site]
+name = "Bibbiano (Reggio Emilia)"
+lat_deg = 44.66
+lon_deg = 10.47
+height_m = 100.0                # quota assunta
+timezone = "Europe/Rome"
+
+[pointing]
+az_deg = 295.0                  # stimato dai dati (nominale 285)
+el_deg = 56.0                   # stimata dai dati (nominale 60)
+
+[antenna]
+diameter_m = 1.0                # parabola offset
+beam_factor_deg = 70.0          # FWHM = beam_factor * lambda / D  (circa 14.8 gradi)
+# beam_fwhm_deg = 14.8          # se misurato, ha la precedenza
+
+[receiver]
+# solo a scopo documentale
+chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDR"
+onair_gain = 70                 # nessuna saturazione
+
+[calibration]
+# NON misurata quel giorno. Normalizzata sulla sessione del 29/11: stessa efficienza d'antenna
+# rispetto a HI4PI (0,574), cioe' 0,574 x 360 K (Tsys apparente del 21/11).
+# Con i 372 K del 29/11 l'efficienza sarebbe risultata 1,03, non realistica.
+tsys_k = 207.0
+source = "normalizzata sul 29/11 tramite HI4PI, non misurata"
+
+[processing]
+integration_s = 5.0             # durata di ogni spettro estratto
+nfft = 4096                     # 610 Hz per canale a 2.5 Msps
+rebin = 8                       # canali mediati in riduzione (circa 1 km/s)
+dc_halfwidth_bins = 4           # canali FFT interpolati attorno allo spike centrale
+usable_halfband_mhz = 0.65      # banda utile attorno alla frequenza centrale
+profile_minutes = 10.0          # durata di ogni profilo mediato
+off_min_abs_b_deg = 15.0        # la sessione utile arriva solo a b circa 25
+baseline_windows_kms = [[45.0, 130.0]]   # verso il Cigno il gas arriva a -110: zero solo sul lato positivo
+baseline_order = 0              # solo uno scostamento costante
+# frequenze disturbate da interpolare (MHz): gradino strumentale intermittente vicino a 1420 MHz
+mask_mhz = [[1419.945, 1420.045]]
+# ore locali con un disturbo noto: segnate nei grafici ed escluse dall'analisi della rotazione
+suspect_times = []
+# sotto -105 km/s resta un difetto di banda: non va nelle mappe
+map_velocity_limits_kms = [-105.0, 135.0]

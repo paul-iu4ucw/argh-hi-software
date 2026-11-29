@@ -1,0 +1,14 @@
+# registrazioni IQ e dati scaricati: troppo grandi per il repository
+raw/
+data/
+output/
+archivio/
+rilascio/
+*.cs8
+*.sigmf-data
+*.fits
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
