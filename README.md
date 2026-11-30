@@ -272,7 +272,7 @@ config.toml     sito, puntamento, antenna, parametri
 
 Progetto A.R.G.H. ([argh.space](https://argh.space), [wiki](https://wiki.argh.space)),
 con il supporto di [ARI Reggio Emilia](https://www.arireggioemilia.it/home).
-Autore: Paolo Marzi, IU4UCW. Codice scritto con l'assistenza di Claude (Anthropic).
+Autore: Paolo Marzi, IU4UCW.
 
 Dati di riferimento: HI4PI Collaboration 2016, A&A 594, A116, distribuiti da CDS/VizieR.
 Sfondo della mappa: ESA/Gaia/DPAC (DR3), immagine HiPS ottenuta con il servizio
