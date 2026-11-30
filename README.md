@@ -50,6 +50,34 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+## Provare con i dati di esempio
+
+Non servono antenna né registrazioni: la [Release dei dati](https://github.com/paul-iu4ucw/argh-hi-software/releases/tag/dati-esempio)
+contiene gli spettri ogni 5 s di due sessioni. Dopo l'installazione:
+
+1. scaricare i due file `.zip` dalla Release nella cartella del progetto;
+2. estrarli nelle cartelle indicate:
+
+```bash
+python -m zipfile -e 2026-11-29_1131-1644_az132_el57_spettri.zip output/20261129-1131/spettri
+python -m zipfile -e 2026-11-21_1755-2053_az295_el56_spettri.zip output/20261121-1755/spettri
+```
+
+3. lanciare l'analisi (la cartella `raw/` non serve):
+
+```bash
+python -m arghhi --sessione 20261129-1131 -c config.toml
+python -m arghhi --sessione 20261121-1755 -c osservazioni/2026-11-21.toml
+```
+
+I risultati compaiono in `output/`, nella cartella rinominata con data, orari e puntamento.
+La prima volta vengono scaricati i tasselli HI4PI (diverse centinaia di MB, anche molti minuti);
+per una prova rapida e senza rete aggiungere `--no-survey`: in quel caso mancano il confronto
+con la survey e la correzione del riferimento di banda.
+
+Dagli spettri si possono cambiare puntamento, calibrazione e riduzione, ma non la risoluzione
+in tempo e frequenza (5 s, 610 Hz): per quello servono i dati grezzi.
+
 ## Uso
 
 Mettere nella cartella `raw/` le coppie `nome.sigmf-meta` + `nome.sigmf-data`, controllare
