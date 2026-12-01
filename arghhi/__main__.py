@@ -144,6 +144,7 @@ def main(argv=None):
         pointing_fit=None if not fit else {k: fit[k] for k in
                                            ("best_az", "best_el", "best_r", "best_tsys_k", "on_edge")})
     (out / "riepilogo.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    plots.report(result, blocks, comparison, cfg, out, summary)
     print(f"risultati in {out.resolve()}")
     if args.aggiungi_mappa:
         path = mappe.add_observation(result, blocks, comparison, cfg, args.mappe)

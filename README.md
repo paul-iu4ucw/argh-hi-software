@@ -217,6 +217,101 @@ la riga HI osservata è la somma di tutto il gas dentro il cerchio. Posizioni da
 - **Rumore.** Il rumore segue la legge del radiometro fino a circa un minuto; oltre cala
   più lentamente, per le instabilità residue della banda.
 
+## Cercare tecnofirme (in pratica: uno screening dei disturbi radio)
+
+```bash
+python -m arghhi.tecnofirme 20261129-1131 20261121-1755 -c config.toml -c osservazioni/2026-11-21.toml
+```
+
+Cerca righe strette e persistenti negli spettri già estratti (nessun dato grezzo necessario).
+**Non è una ricerca SETI vera**: quella cerca portanti larghe meno di 1 Hz con una ricerca di
+deriva sui campioni grezzi, mentre qui la risoluzione è quella con cui gli spettri sono stati
+salvati (610 Hz / 5 s per i dati di esempio). Anche con la risoluzione fine, un'antenna da 1 m
+non potrebbe comunque ricevere un trasmettitore interstellare: la sensibilità è migliaia di
+volte inferiore a quella dei grandi radiotelescopi usati per SETI, che finora hanno solo posto
+dei limiti, mai trovato nulla.
+
+Quello che si trova davvero sono **disturbi radio locali (RFI)**, utile di per sé per
+caratterizzare il sito. Con due sessioni, segnala anche se lo stesso candidato ricorre in
+entrambe (indizio forte di origine locale, non celeste). Scrive `14_candidati_banda_stretta.csv`
+e un grafico nella cartella di ciascuna sessione.
+
+Sui dati di esempio trova due gruppi già noti (1420,000 MHz e 1420,75–1420,85 MHz, descritti
+nel rapporto del 21/11 e mascherati in `mask_mhz`) più uno nuovo verso 1421,0–1421,1 MHz, proprio
+al bordo della banda caratterizzata come piatta: più probabile un'increspatura del filtro che un
+disturbo vero. Nel grafico a cascata ogni candidato appare come una riga **perfettamente
+verticale**, sempre alla stessa frequenza per tutta la sessione: è la firma di un disturbo
+fisso, l'opposto di una sorgente celeste vera, che dovrebbe derivare per la rotazione terrestre.
+Un limite da sapere: una portante che deriva *rapidamente* per l'intera sessione può sfuggire,
+perché il metodo cerca ciò che è presente più della metà del tempo in uno stesso canale.
+
+### `--seti`: ricerca di deriva Doppler e test di sensibilità con segnali sintetici
+
+```bash
+python -m arghhi.tecnofirme 20261129-1131 -c config.toml --seti
+```
+
+Aggiunge due controlli più vicini a come lavora davvero SETI, entrambi su quanto già estratto
+(`arghhi/deriva.py`):
+
+- **Ricerca di deriva** (stile turboSETI/Breakthrough Listen, a forza bruta): invece di cercare
+  righe ferme nel tempo, somma i canali lungo tante rette possibili nel piano tempo-frequenza,
+  una per ciascuna velocità di deriva candidata (di default da −4 a +4 Hz/s, passo 0,2 Hz/s —
+  l'intervallo tipico di una ricerca SETI). Colma il limite di `tecnofirme.py` descritto sopra:
+  trova anche righe che si spostano di canale durante la sessione. Una riga forte e **ferma**
+  supera comunque la soglia a derive vicine ma sbagliate (il filtro non è perfettamente
+  selettivo): nel grafico `15_ricerca_deriva.png` questo produce gruppi di punti intorno alla
+  stessa frequenza a derive diverse, non candidati indipendenti — sono raggruppati automaticamente
+  (componenti connesse nel piano frequenza/deriva) e si mostra solo il punto più significativo
+  di ciascun gruppo. Sui dati di esempio, tutti i gruppi trovati ricadono sulle stesse due
+  frequenze già note (1420,0 e 1420,8 MHz): nessuna portante isolata e davvero a deriva propria.
+- **Test di sensibilità** (`16_sensibilita_sintetica.png`, in stile *setigen*, la libreria di
+  Berkeley per generare segnali a banda stretta con deriva nota): inietta un tono sintetico a
+  deriva e intensità note nei dati **veri** e verifica se la ricerca lo ritrova, per sapere
+  onestamente a quale SNR si comincia davvero a trovare qualcosa con questa antenna e questo
+  rumore — non è un limite teorico, dipende dalla sessione analizzata. Sui dati di esempio la
+  soglia pratica è intorno a 7–8 "sigma robuste" sopra il rumore locale (misurato separatamente
+  per ciascuna deriva: a deriva diversa da zero le RFI fisse si spalmano su più canali candidati
+  invece di accumularsi su uno solo, quindi il rumore residuo è più pulito).
+
+`--deriva-max` e `--deriva-passo` cambiano l'intervallo e il passo della griglia di derive. Non
+richiede nessuna libreria oltre a numpy/scipy già usate nel resto del progetto (niente
+`turbo_seti` o `setigen` veri: userebbero un formato dati diverso dal nostro; qui ne è
+riprodotto solo il principio, adattato ai nostri spettri già mediati a 610 Hz / 5 s).
+
+### Quindi, quanto è sensibile? (prima di immaginare chissà cosa)
+
+Dalla soglia pratica misurata sopra (Tsys = 372 K, efficienza d'antenna 0,57, parabola da 1 m),
+per un segnale **sempre acceso per l'intera sessione da ~5 ore**:
+
+| condizione | eccesso minimo | ΔT d'antenna | flusso minimo |
+|---|---|---|---|
+| a deriva ≠ 0 (fondo di rumore pulito) | 0,07 % | 0,27 K | **~1.600 Jy** |
+| a deriva = 0 (fondo "sporco", contaminato dalla forma reale dello spettro) | 1,5 % | 5,4 K | **~33.000 Jy** |
+
+Un radiotelescopio professionale come il Green Bank Telescope usato da Breakthrough Listen
+(100 m, Tsys ~20 K) arriva, con la stessa tecnica, a sensibilità di qualche Jy o meno:
+**1.000–10.000 volte meglio**, soprattutto per l'area raccoglitrice enormemente più grande.
+
+Per dare un senso al numero (ordine di grandezza illustrativo, non una stima precisa): un
+trasmettitore forte quanto il radar planetario di Arecibo (EIRP ~ 2×10¹³ W, valore spesso
+citato in letteratura SETI), puntato **esattamente verso di noi** in modo continuo, sarebbe:
+
+| distanza | flusso ricevuto | rilevabile con questa antenna? |
+|---|---|---|
+| 4,2 anni luce (Proxima Centauri) | ~99.000 Jy | sì |
+| 25 anni luce | ~2.800 Jy | solo nella banda "pulita" |
+| 100 anni luce | ~180 Jy | no |
+| 1.000 anni luce | ~2 Jy | no |
+
+Con i caveat onesti: questo presuppone un segnale sempre acceso puntato apposta su di noi, e il
+drift scan non insegue una singola stella per ore — spazza il cielo mentre la Terra ruota. Una
+ricerca mirata vera (stessa stella, integrazione più lunga, antenna più grande) guadagnerebbe
+molto; questa configurazione no. In breve: **"puntiamo e troviamo gli alieni" non è la
+situazione reale** — nella più ottimistica delle ipotesi, questa antenna potrebbe accorgersi
+solo di una trasmissione fortissima e diretta proprio su di noi dalle stelle più vicine, non di
+una civiltà qualunque nella galassia.
+
 ## Scala in kelvin
 
 La riduzione produce `r = P / P_riferimento − 1`, cioè il segnale in unità della potenza di
@@ -290,6 +385,8 @@ arghhi/
   sessione.py   cartella di ogni osservazione
   archivia.py   compressione dei dati grezzi
   pubblica.py   materiale per GitHub
+  tecnofirme.py screening di righe strette (RFI, non SETI)
+  deriva.py     ricerca di deriva Doppler e test di sensibilita' (--seti)
 osservazioni/   configurazioni delle altre sessioni
 mappe/          archivio e mappe cumulative
 risultati/      grafici e dati pubblicati
