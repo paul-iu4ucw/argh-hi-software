@@ -29,12 +29,21 @@ gain_db = 36                    # su 47 dB massimi; nessuna saturazione
 frequency_switching = "500 kHz, sempre attivo durante la registrazione (periodo non noto con certezza)"
 
 [calibration]
-# misurata il 7/12 con carico 50 ohm (Y-factor): bagno maria 46 degC (319.15 K) e
-# acqua/ghiaccio ~1 degC (274.15 K), Y = 1.107. Stesso guadagno (36 dB soapy) di
-# questa sessione. Vedi calibrazioni/ per la procedura e i parametri usati.
+# Misurata il 7/12 con carico 50 ohm (Y-factor): bagno maria 46 degC (319.15 K) e
+# acqua/ghiaccio ~1 degC (274.15 K), Y = 1.107, Tsys = 146.3 K. Stesso guadagno (36 dB soapy)
+# e stessa catena di questa sessione. Vedi calibrazioni/ per la procedura e i parametri usati.
+#
+# Con il frequency switching a 500 kHz lo spettro di ogni integrazione e' la media dei due
+# stati: la riga compare due volte (in v e nel fantasma a +105 km/s), ciascuna con meta'
+# dell'ampiezza. Il profilo di questa sessione risulta quindi circa dimezzato rispetto a una
+# sessione senza switching: con 146,3 K l'efficienza rispetto a HI4PI usciva 0,244, contro
+# 0,519 del 6/12 (stessa catena, senza switching): rapporto 2,1. La scala in kelvin si
+# moltiplica per 2 (tsys_k = 2 x 146,3 = 292,6): efficienza 0,49, coerente con 0,52 e 0,57.
+# Il fattore 2 e' dedotto dal rapporto 50/50 fra gli stati e dal confronto con HI4PI, non
+# misurato: il periodo dello switching non e' noto con certezza.
 y_factor = 1.107
-tsys_k = 146.3
-source = "misurata (carico 50 ohm, Y-factor, 7/12/2026)"
+tsys_k = 292.6
+source = "misurata 146,3 K (carico 50 ohm, Y-factor, 7/12/2026) x 2 per il frequency switching 50/50; fattore dedotto, non misurato"
 
 [processing]
 integration_s = 5.0             # durata di ogni spettro estratto
