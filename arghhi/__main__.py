@@ -102,11 +102,8 @@ def main(argv=None):
         comparison = cmp.compare(model, blocks, result, cfg)
         if np.isfinite(comparison["tsys_k"]):
             # toglie dal riferimento di banda l'idrogeno presente nei periodi OFF
-            for _ in range(2):
-                off_line = cmp.off_line_function(model, result, comparison["tsys_k"])
-                result = reduce(data, geo, cfg, off_line=off_line, log=lambda *_: None)
-                blocks = block_average(result, cfg.profile_minutes)
-                comparison = cmp.compare(model, blocks, result, cfg)
+            result, blocks, comparison = cmp.refine(model, data, geo, cfg, comparison, result,
+                                                     log=lambda *_: None)
             plots.intensity(comparison, out, cfg)
             print(f"HI4PI: r = {comparison['r']:.3f}, Tsys apparente = {comparison['tsys_k']:.0f} K")
             if args.fit_pointing:

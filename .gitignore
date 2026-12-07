@@ -6,6 +6,8 @@ archivio/
 rilascio/
 raw_esclusi/
 calibrazioni/raw_*/
+live_worktree/
+live_cache/
 *.cs8
 *.sigmf-data
 *.fits

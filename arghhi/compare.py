@@ -3,7 +3,8 @@ import numpy as np
 
 from . import C_KMS, F_HI_HZ
 from .geometry import geometry
-from .reduce import remove_baseline
+from .reduce import block_average, remove_baseline
+from .reduce import reduce as reduce_spectra
 
 FIT_WINDOW_KMS = (-90.0, 80.0)
 
@@ -67,6 +68,23 @@ def compare(model, blocks, result, cfg):
                          peak_model_k=float(d[win].max()),
                          peak_meas_k=float(m[win].max() * tsys)))
     return dict(tsys_k=tsys, r=r, model=diff, rows=rows)
+
+
+def refine(model, data, geo, cfg, comparison, result, iterations=2, log=print):
+    """Toglie dal riferimento di banda l'idrogeno presente negli OFF, iterando.
+
+    Restituisce (result, blocks, comparison) aggiornati; se la Tsys apparente non e' finita
+    si ferma subito e restituisce quanto gia' calcolato (blocks puo' essere None in quel caso).
+    """
+    blocks = None
+    for _ in range(iterations):
+        if not np.isfinite(comparison["tsys_k"]):
+            break
+        off_line = off_line_function(model, result, comparison["tsys_k"])
+        result = reduce_spectra(data, geo, cfg, off_line=off_line, log=log)
+        blocks = block_average(result, cfg.profile_minutes)
+        comparison = compare(model, blocks, result, cfg)
+    return result, blocks, comparison
 
 
 def fit_pointing(model, result, blocks, cfg, az_half=14.0, el_half=12.0, step=2.0):

@@ -146,6 +146,60 @@ Con campioni di circa 1,5 livelli rms occupa circa un terzo (la sola codifica di
 quasi al limite teorico). Gli originali **non** vengono cancellati. Ogni sessione va tenuta in
 una cartella di dati grezzi separata.
 
+### Stato "live" della sessione in corso
+
+```bash
+python -m arghhi.live --config osservazioni/2026-12-07.toml
+```
+
+Pubblica sul ramo `live` (riscritto a ogni esecuzione con `push --force`, senza accumulare
+storia, senza toccare `main`) due file che il sito legge senza backend, con qualche minuto di
+cache, da `raw.githubusercontent.com/<utente>/<repo>/live/live/`:
+
+| File | Contenuto |
+|---|---|
+| `stato.json` | stato della sessione in corso |
+| `dati/<id>.csv` | profili provvisori, stesso formato di `mappe/dati/` |
+
+L'azimut/elevazione del file di configurazione sono solo un punto di partenza: in passato la
+stima dai dati contro HI4PI è differita fino a ~10° in azimut e ~6° in elevazione. Per questo il
+sito non mostra mai una posizione finché non è stata stimata dai dati (`--fit-pointing`,
+internamente); la sessione passa per fasi, nel campo `fase` di `stato.json`:
+
+| Fase | Significato | Cosa viene pubblicato |
+|---|---|---|
+| `avvio` | dati non ancora sufficienti per una stima affidabile del puntamento | solo stato, orari, numero di profili |
+| `registrazione` | il puntamento è stato stimato con affidabilità | anche puntamento, `ra_deg`/`dec_deg` e `dati/<id>.csv` |
+| `fermo` | registrazione finita | gli ultimi dati validi (con o senza puntamento, a seconda di dove si era arrivati) |
+
+Il campo `stato` (`attivo`/`fermo`/`errore`) dice invece se la registrazione sta ancora
+producendo file nuovi; `fase` dice a che punto è l'analisi. I due sono indipendenti: una
+sessione può essere `attivo` ed essere ancora in `avvio` (pochi dati), o `fermo` ed essere già in
+`registrazione` (puntamento stimato prima che la registrazione finisse).
+
+Si passa da `avvio` a `registrazione` solo quando, a partire da un numero minimo di profili
+(`--min-profili`, default 12 = 2 ore), la stima del puntamento è affidabile: non sul bordo della
+griglia di ricerca, con correlazione sopra una soglia (`--soglia-correlazione`, default 0,9), con
+un massimo marcato rispetto ai punti vicini della griglia (`--margine-vicini`, default 0,02) e
+stabile rispetto allo stesso calcolo ripetuto togliendo gli ultimi profili
+(`--margine-stabilita-profili`, default 3) entro una tolleranza (`--tolleranza-posizione-gradi`,
+default 3°). Una volta in `registrazione`, il puntamento pubblicato cambia solo se una stima
+successiva è altrettanto stabile e non peggiora la correlazione: non torna mai ad `avvio`.
+`--no-stima-puntamento` (solo per prove interne: **da non usare in produzione**) salta del tutto
+la stima e tiene la sessione in `avvio`.
+
+Le registrazioni si leggono da `--raw` (default dalla variabile d'ambiente `ARGH_LIVE_RAW`, poi
+dal percorso delle registrazioni di OnAir), senza spostarle né cancellarle; un file viene
+considerato ancora in scrittura (e quindi ignorato) se modificato negli ultimi 2 minuti. Gli
+spettri estratti si accumulano in `live_cache/` (separata da `output/`, per non interferire mai
+con l'elaborazione manuale). `--no-push` lascia i file solo nella worktree locale
+(`live_worktree/`, creata al primo avvio), utile per provare senza pubblicare nulla.
+
+Per farlo girare da solo: Utilità di pianificazione di Windows, un'attività ogni 30-60 minuti,
+azione "Avvia un programma" con `<repo>\.venv\Scripts\python.exe`, argomenti `-m arghhi.live
+--config osservazioni\<data>.toml`, cartella di lavoro `<repo>` (la radice del repository: lo
+script resta sempre su `main` lì, pubblicando solo nella worktree separata).
+
 ## Risultati (in `output/<sessione>/`)
 
 Ogni sessione ha la sua cartella, con data, orari e puntamento nel nome (per esempio

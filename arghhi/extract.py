@@ -69,15 +69,8 @@ def _is_cached(rec, cache_dir, integration_s, nfft):
         return int(z["size"]) == rec.n_samples
 
 
-def extract(raw_dir, cache_dir, integration_s=5.0, nfft=4096, jobs=4, log=print):
-    recs = find_recordings(raw_dir)
-    if not recs:
-        # dati grezzi archiviati altrove: bastano gli spettri gia' estratti
-        cached = sorted(Path(cache_dir).glob(f"*_n{nfft}_t{integration_s:g}.npz"))
-        if cached:
-            log(f"nessun dato grezzo in {raw_dir}: uso {len(cached)} spettri gia' estratti in {cache_dir}")
-            return cached
-        raise FileNotFoundError(f"nessun file .sigmf-meta in {raw_dir}")
+def extract_recordings(recs, cache_dir, integration_s=5.0, nfft=4096, jobs=4, log=print):
+    """Come extract(), ma da una lista di Recording gia' selezionata dal chiamante."""
     Path(cache_dir).mkdir(parents=True, exist_ok=True)
     todo = [r for r in recs if not _is_cached(r, cache_dir, integration_s, nfft)]
     log(f"{len(recs)} registrazioni ({sum(r.duration_s for r in recs) / 3600:.2f} h), "
@@ -88,6 +81,18 @@ def extract(raw_dir, cache_dir, integration_s=5.0, nfft=4096, jobs=4, log=print)
             for i, fut in enumerate(as_completed(futures), 1):
                 log(f"[{i}/{len(todo)}] {fut.result()}")
     return [_cache_path(r, cache_dir, integration_s, nfft) for r in recs]
+
+
+def extract(raw_dir, cache_dir, integration_s=5.0, nfft=4096, jobs=4, log=print):
+    recs = find_recordings(raw_dir)
+    if not recs:
+        # dati grezzi archiviati altrove: bastano gli spettri gia' estratti
+        cached = sorted(Path(cache_dir).glob(f"*_n{nfft}_t{integration_s:g}.npz"))
+        if cached:
+            log(f"nessun dato grezzo in {raw_dir}: uso {len(cached)} spettri gia' estratti in {cache_dir}")
+            return cached
+        raise FileNotFoundError(f"nessun file .sigmf-meta in {raw_dir}")
+    return extract_recordings(recs, cache_dir, integration_s, nfft, jobs, log)
 
 
 def load_spectra(paths):

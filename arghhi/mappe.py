@@ -62,24 +62,15 @@ class Observation:
 
 
 # ---------------------------------------------------------------- archivio
-def add_observation(result, blocks, comparison, cfg, root="mappe"):
-    """Scrive (o sostituisce) il file dell'osservazione. Restituisce il percorso."""
-    if not cfg.tsys_k:
-        raise ValueError("per le mappe serve la Tsys misurata: sezione [calibration] di config.toml")
-    obs_id = session_id(result["t"][0] - result.get("tint", 0) / 2, cfg.timezone)
-    meta = dict(id=obs_id, sito=cfg.site_name, azimut_gradi=cfg.az_deg, elevazione_gradi=cfg.el_deg,
-                fascio_fwhm_gradi=round(cfg.beam_fwhm_deg, 2), tsys_k=cfg.tsys_k, tsys_origine=cfg.tsys_source,
-                riferimento_corretto_con_hi4pi=result["off_corrected"],
-                correlazione_hi4pi=f"{comparison['r']:.3f}" if comparison else "",
-                efficienza=f"{cfg.tsys_k / comparison['tsys_k']:.3f}" if comparison else "",
-                software=f"arghhi {__version__}")
+def write_csv(path, meta, blocks, result, cfg):
+    """Scrive (o sostituisce) un file di osservazione: righe di intestazione da meta, poi i profili."""
     v = result["v"]
     low, high = cfg.map_velocity_limits_kms or (v[0], v[-1])
     inside = (V_GRID >= max(v[0], low)) & (V_GRID <= min(v[-1], high))
 
-    out = Path(root) / "dati" / f"{obs_id}.csv"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", encoding="utf-8", newline="") as f:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as f:
         for key, value in meta.items():
             f.write(f"# {key}: {value}\n")
         writer = csv.writer(f, lineterminator="\n")
@@ -91,7 +82,21 @@ def add_observation(result, blocks, comparison, cfg, root="mappe"):
             writer.writerow([stamp, f"{block['l']:.2f}", f"{block['b']:.2f}", f"{block['ra']:.2f}",
                              f"{block['dec']:.2f}", quality]
                             + ["" if np.isnan(x) else f"{x:.2f}" for x in values])
-    return out
+    return path
+
+
+def add_observation(result, blocks, comparison, cfg, root="mappe"):
+    """Scrive (o sostituisce) il file dell'osservazione. Restituisce il percorso."""
+    if not cfg.tsys_k:
+        raise ValueError("per le mappe serve la Tsys misurata: sezione [calibration] di config.toml")
+    obs_id = session_id(result["t"][0] - result.get("tint", 0) / 2, cfg.timezone)
+    meta = dict(id=obs_id, sito=cfg.site_name, azimut_gradi=cfg.az_deg, elevazione_gradi=cfg.el_deg,
+                fascio_fwhm_gradi=round(cfg.beam_fwhm_deg, 2), tsys_k=cfg.tsys_k, tsys_origine=cfg.tsys_source,
+                riferimento_corretto_con_hi4pi=result["off_corrected"],
+                correlazione_hi4pi=f"{comparison['r']:.3f}" if comparison else "",
+                efficienza=f"{cfg.tsys_k / comparison['tsys_k']:.3f}" if comparison else "",
+                software=f"arghhi {__version__}")
+    return write_csv(Path(root) / "dati" / f"{obs_id}.csv", meta, blocks, result, cfg)
 
 
 def read_observation(path):
