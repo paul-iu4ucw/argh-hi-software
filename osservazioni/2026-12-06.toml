@@ -26,10 +26,12 @@ onair_gain = 70                 # nessuna saturazione
 frequency_switching = "nessuno (reference: none); riferimento OFF solo da |b| alta"
 
 [calibration]
-# stessa catena e stesso guadagno delle sessioni precedenti: si riusa la stessa misura caldo/freddo
-y_factor = 1.765
-tsys_k = 372.0
-source = "riusata dal 29/11 (stessa catena ricevente, stesso guadagno)"
+# il valore riusato dal 29/11 (372 K) dava efficienza d'antenna > 1 (non fisica):
+# non valido per questa catena/sessione. Si usa invece la Tsys apparente stimata
+# dal confronto con HI4PI (mediana sui 120 profili da 10 min: 262 K, media 269 K,
+# dev.std 29 K cioe' circa 11%; valore sull'intera sessione: 282 K).
+tsys_k = 282.0
+source = "stimata dal confronto con HI4PI (Tsys apparente), non da calibrazione caldo/freddo"
 
 [processing]
 integration_s = 5.0             # durata di ogni spettro estratto
