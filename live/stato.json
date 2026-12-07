@@ -1,0 +1,24 @@
+{
+  "versione": 1,
+  "sessione": "20261213-1840",
+  "stato": "attivo",
+  "inizio_utc": "2026-12-13T17:40:31Z",
+  "ultimo_profilo_utc": "2026-12-14T16:05:35Z",
+  "profili": 135,
+  "provvisorio": true,
+  "fase": "registrazione",
+  "puntamento": {
+    "azimut_gradi": 144.0,
+    "elevazione_gradi": 62.0,
+    "origine": "stimato dai dati contro HI4PI",
+    "correlazione": 0.968,
+    "profili_usati": 105,
+    "incertezza_gradi": 2.0
+  },
+  "ra_deg": 353.45,
+  "dec_deg": 20.36,
+  "fascio_fwhm_gradi": 14.77,
+  "tsys_k": 146.3,
+  "tsys_origine": "misurata (carico 50 ohm, Y-factor, 7/12/2026)",
+  "aggiornato_utc": "2026-12-14T16:14:04Z"
+}
