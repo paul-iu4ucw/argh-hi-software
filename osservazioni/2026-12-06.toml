@@ -27,12 +27,15 @@ gain_db = 36                    # su 47 dB massimi; nessuna saturazione
 frequency_switching = "nessuno (reference: none); riferimento OFF solo da |b| alta"
 
 [calibration]
-# il valore riusato dal 29/11 (372 K) dava efficienza d'antenna > 1 (non fisica):
-# non valido per questa catena/sessione. Si usa invece la Tsys apparente stimata
-# dal confronto con HI4PI (mediana sui 120 profili da 10 min: 262 K, media 269 K,
-# dev.std 29 K cioe' circa 11%; valore sull'intera sessione: 282 K).
-tsys_k = 282.0
-source = "stimata dal confronto con HI4PI (Tsys apparente), non da calibrazione caldo/freddo"
+# misurata il 7/12 con carico 50 ohm (Y-factor): bagno maria 46 degC (319.15 K) e
+# acqua/ghiaccio ~1 degC (274.15 K), Y = 1.107. Stesso guadagno (36 dB soapy) di
+# questa sessione. Vedi calibrazioni/ per la procedura e i parametri usati.
+# (il valore riusato dal 29/11, 372 K, dava efficienza > 1: non valido per questa
+# catena/sessione; anche la Tsys apparente da HI4PI, 282 K, era solo una stima
+# di ripiego in attesa di questa misura diretta.)
+y_factor = 1.107
+tsys_k = 146.3
+source = "misurata (carico 50 ohm, Y-factor, 7/12/2026)"
 
 [processing]
 integration_s = 5.0             # durata di ogni spettro estratto

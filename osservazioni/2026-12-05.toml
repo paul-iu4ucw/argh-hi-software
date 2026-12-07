@@ -29,11 +29,12 @@ gain_db = 36                    # su 47 dB massimi; nessuna saturazione
 frequency_switching = "500 kHz, sempre attivo durante la registrazione (periodo non noto con certezza)"
 
 [calibration]
-# riusata dal 29/11, ma quella misura era con OnAir (guadagno diverso): da verificare,
-# non e' detto che la Tsys misurata allora valga per il guadagno soapy di questa sessione
-y_factor = 1.765
-tsys_k = 372.0
-source = "riusata dal 29/11 (catena ricevente nominalmente uguale, guadagno da verificare)"
+# misurata il 7/12 con carico 50 ohm (Y-factor): bagno maria 46 degC (319.15 K) e
+# acqua/ghiaccio ~1 degC (274.15 K), Y = 1.107. Stesso guadagno (36 dB soapy) di
+# questa sessione. Vedi calibrazioni/ per la procedura e i parametri usati.
+y_factor = 1.107
+tsys_k = 146.3
+source = "misurata (carico 50 ohm, Y-factor, 7/12/2026)"
 
 [processing]
 integration_s = 5.0             # durata di ogni spettro estratto

@@ -1,0 +1,13 @@
+# Parametri per la calibrazione Y-factor con carico 50 ohm.
+# Compila i campi dopo aver seguito calibrazioni/procedura.md, poi esegui:
+#   .venv\Scripts\python.exe calibrazioni\calcola_tsys.py calibrazioni\parametri.toml
+
+config = "osservazioni/2026-12-06.toml"   # config della sessione da calibrare (stesso guadagno/catena)
+
+[caldo]
+cartella_raw = "calibrazioni/raw_caldo"    # cartella con la registrazione SigMF a temperatura ambiente
+temperatura_k = 319.15                     # 46 degC, misurata (bagno maria, costante durante la registrazione)
+
+[freddo]
+cartella_raw = "calibrazioni/raw_freddo"   # cartella con la registrazione SigMF del carico raffreddato
+temperatura_k = 274.15                     # ~1 degC, acqua e ghiaccio

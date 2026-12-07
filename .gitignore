@@ -5,6 +5,7 @@ output/
 archivio/
 rilascio/
 raw_esclusi/
+calibrazioni/raw_*/
 *.cs8
 *.sigmf-data
 *.fits
