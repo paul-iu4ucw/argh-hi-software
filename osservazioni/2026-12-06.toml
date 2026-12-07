@@ -21,8 +21,9 @@ beam_factor_deg = 70.0          # FWHM = beam_factor * lambda / D  (circa 14.8 g
 
 [receiver]
 # solo a scopo documentale
-chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDR"
-onair_gain = 70                 # nessuna saturazione
+chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDRplay via SoapyRemote (rete)"
+sdr_control = "OnAir, radio collegata con SoapyRemote (rete)"
+gain_db = 36                    # su 47 dB massimi; nessuna saturazione
 frequency_switching = "nessuno (reference: none); riferimento OFF solo da |b| alta"
 
 [calibration]

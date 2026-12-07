@@ -23,15 +23,17 @@ beam_factor_deg = 70.0          # FWHM = beam_factor * lambda / D  (circa 14.8 g
 
 [receiver]
 # solo a scopo documentale
-chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDR"
-onair_gain = 70                 # nessuna saturazione
+chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDRplay via SoapyRemote (rete)"
+sdr_control = "OnAir, radio collegata con SoapyRemote (rete)"
+gain_db = 36                    # su 47 dB massimi; nessuna saturazione
 frequency_switching = "500 kHz, sempre attivo durante la registrazione (periodo non noto con certezza)"
 
 [calibration]
-# stessa catena e stesso guadagno del 29/11: si riusa la stessa misura caldo/freddo
+# riusata dal 29/11, ma quella misura era con OnAir (guadagno diverso): da verificare,
+# non e' detto che la Tsys misurata allora valga per il guadagno soapy di questa sessione
 y_factor = 1.765
 tsys_k = 372.0
-source = "riusata dal 29/11 (stessa catena ricevente, stesso guadagno)"
+source = "riusata dal 29/11 (catena ricevente nominalmente uguale, guadagno da verificare)"
 
 [processing]
 integration_s = 5.0             # durata di ogni spettro estratto
