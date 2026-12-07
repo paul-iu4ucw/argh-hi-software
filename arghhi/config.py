@@ -24,6 +24,8 @@ class Config:
     usable_halfband_mhz: float = 0.65
     profile_minutes: float = 10.0
     off_min_abs_b_deg: float = 25.0
+    off_window_minutes: float | None = None  # se dato, riferimento OFF localizzato nel tempo
+    gain_window_kms: tuple = ((-135.0, -90.0), (90.0, 135.0))  # in v topocentrica, non LSR
     baseline_windows_kms: tuple = ((-120.0, -90.0), (95.0, 112.0))
     baseline_order: int = 1
     mask_mhz: tuple = ()
@@ -49,6 +51,8 @@ def load_config(path):
         raw = tomllib.load(f)
     site, point, ant = raw["site"], raw["pointing"], raw["antenna"]
     proc = dict(raw.get("processing", {}))
+    if "gain_window_kms" in proc:
+        proc["gain_window_kms"] = tuple(tuple(w) for w in proc["gain_window_kms"])
     if "baseline_windows_kms" in proc:
         proc["baseline_windows_kms"] = tuple(tuple(w) for w in proc["baseline_windows_kms"])
     if "mask_mhz" in proc:

@@ -4,6 +4,7 @@ data/
 output/
 archivio/
 rilascio/
+raw_esclusi/
 *.cs8
 *.sigmf-data
 *.fits

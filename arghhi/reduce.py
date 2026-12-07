@@ -66,6 +66,50 @@ def select_off(b_deg, good, min_abs_b, log=print):
     return off
 
 
+def local_bandpass(norm, t, off, window_minutes, anchor_minutes=10.0, min_integrations=200, log=print):
+    """Riferimento OFF per la banda, eventualmente localizzato nel tempo.
+
+    Con window_minutes=None e' la mediana degli OFF sull'intera sessione (comportamento
+    storico). Altrimenti e' calcolato su finestre mobili di +-window_minutes/2 centrate su
+    ancore ogni anchor_minutes, cosi' da seguire una deriva lenta del guadagno/della banda
+    nel corso di sessioni lunghe (molte ore), invece di usare un unico riferimento fisso
+    che puo' essere sistematicamente diverso dalle ore piu' lontane dal centro OFF medio.
+
+    Se la finestra contiene meno di min_integrations OFF (ad esempio durante un lungo
+    attraversamento del piano galattico, dove |b| resta sotto la soglia OFF per ore), si
+    allarga nel tempo finche' non ce ne sono abbastanza: con poche decine di integrazioni il
+    riferimento e' troppo rumoroso, ed essendo condiviso da tutte le righe dello stesso blocco
+    quel rumore non si mediera' via nei profili.
+    """
+    off_idx = np.flatnonzero(off)
+    if window_minutes is None:
+        bp = np.median(norm[off_idx], axis=0)
+        return np.broadcast_to(bp, norm.shape)
+
+    order = np.argsort(t[off_idx])
+    off_sorted, t_off = off_idx[order], t[off_idx][order]
+    half_s = window_minutes * 60 / 2
+    min_count = min(min_integrations, len(t_off))
+
+    anchors = np.arange(t[0], t[-1] + anchor_minutes * 60, anchor_minutes * 60)
+    bp_anchors = np.empty((len(anchors), norm.shape[1]))
+    for i, ta in enumerate(anchors):
+        lo = np.searchsorted(t_off, ta - half_s, side="left")
+        hi = np.searchsorted(t_off, ta + half_s, side="right")
+        if hi - lo < min_count:
+            center = np.searchsorted(t_off, ta)
+            lo, hi = max(0, center - min_count), min(len(t_off), center + min_count)
+        bp_anchors[i] = np.median(norm[off_sorted[lo:hi]], axis=0)
+    log(f"riferimento OFF localizzato: finestra +-{window_minutes / 2:.0f} min, "
+        f"{len(anchors)} ancore ogni {anchor_minutes:.0f} min")
+
+    pos = np.searchsorted(anchors, t)
+    pos = np.clip(pos, 0, len(anchors) - 1)
+    prev = np.clip(pos - 1, 0, len(anchors) - 1)
+    use_prev = np.abs(t - anchors[prev]) < np.abs(t - anchors[pos])
+    return bp_anchors[np.where(use_prev, prev, pos)]
+
+
 def remove_baseline(profiles, v, windows, order):
     """Sottrae da ogni riga un polinomio adattato alle finestre senza riga."""
     profiles = np.atleast_2d(profiles)
@@ -112,18 +156,22 @@ def reduce(data, geo, cfg, off_line=None, log=print):
 
     v_topo, v = velocity_grid(freq, geo["vcorr"], cfg.usable_halfband_mhz * 1e6, data["fc"])
 
-    # guadagno: potenza nelle zone esterne alla riga
-    line_free = (np.abs(v_topo) >= 90) & (np.abs(v_topo) <= 135)
+    # guadagno: potenza nelle zone esterne alla riga (finestre in v topocentrica: e' li' che
+    # un'eventuale contaminazione fissa in frequenza, come un fantasma da frequency switching,
+    # resta davvero ferma; in LSR si sposterebbe con vcorr nel corso della sessione)
+    line_free = np.zeros_like(v_topo, dtype=bool)
+    for lo, hi in cfg.gain_window_kms:
+        line_free |= (v_topo >= lo) & (v_topo <= hi)
     if not line_free.any():
         raise ValueError("banda troppo stretta per la normalizzazione")
     gain = np.median(spec[:, line_free], axis=1)
     norm = spec / gain[:, None]
 
     off = select_off(geo["b"], good, cfg.off_min_abs_b_deg, log)
-    bandpass = np.median(norm[off], axis=0)
+    log(f"riferimento OFF: {off.sum()} integrazioni ({off.sum() * data['tint'] / 60:.1f} min)")
+    bandpass = local_bandpass(norm, data["t"], off, cfg.off_window_minutes, log=log)
     if off_line is not None:
         bandpass = bandpass / (1 + off_line(freq))
-    log(f"riferimento OFF: {off.sum()} integrazioni ({off.sum() * data['tint'] / 60:.1f} min)")
     ratio = norm / bandpass - 1
 
     # ricampionamento in LSR (v_topo decresce al crescere della frequenza)

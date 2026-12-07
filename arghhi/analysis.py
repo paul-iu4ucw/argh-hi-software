@@ -47,7 +47,7 @@ def outer_position(l_deg, b_deg, v_lsr):
     return float(radius), float(distance), float(distance * np.tan(b))
 
 
-def outer_peak(v, profile, window=(-100.0, -35.0), threshold=PEAK_THRESHOLD):
+def outer_peak(v, profile, window=(-100.0, -20.0), threshold=PEAK_THRESHOLD):
     """Velocita' del massimo a velocita' negative, solo se e' un vero picco interno alla finestra."""
     smooth = np.convolve(profile, np.ones(7) / 7, "same")
     idx = np.flatnonzero((v >= window[0]) & (v <= window[1]))
@@ -257,6 +257,19 @@ def galaxy_map(blocks, v, out, cfg, max_abs_b=10.0, d_max=18.0):
     norm = plt.Normalize(0, vmax)
     cmap = plt.get_cmap("inferno")
 
+    # punto tangente e picco esterno: calcolati prima di disegnare, cosi' d_max e gli assi
+    # possono allargarsi per includerli con margine (altrimenti per certe longitudini cadono
+    # appena fuori dal bordo fisso e il ventaglio colorato sembra "tagliato" proprio li')
+    ref = min(use, key=lambda blk: abs(blk["b"]))
+    l_ref = ref["l"]
+    d_tan = R0_KPC * np.cos(np.radians(l_ref))
+    marks = {"A": 0.6, "B": d_tan, "C": 2 * d_tan}
+    vp = outer_peak(v, ref["profile"])
+    pos = outer_position(l_ref, 0.0, vp) if np.isfinite(vp) else None
+    if pos:
+        marks["D"] = pos[1]
+    d_max = max(d_max, max(marks.values()) + 3.0)
+
     fig = plt.figure(figsize=(16, 9))
     grid = fig.add_gridspec(1, 3, width_ratios=[2.3, 1, 0.55], wspace=0.28)
     ax = fig.add_subplot(grid[0])
@@ -276,25 +289,19 @@ def galaxy_map(blocks, v, out, cfg, max_abs_b=10.0, d_max=18.0):
     edges = np.concatenate(([ls[0] - 0.6], (ls[1:] + ls[:-1]) / 2, [ls[-1] + 0.6]))
     d = np.linspace(0.05, d_max, 500)
     mid = (d[1:] + d[:-1]) / 2
+    corners_x, corners_y = [], []
     for i, blk in enumerate(use):
         v_model = radial_velocity(blk["l"], blk["b"], mid)[0]
         values = np.interp(v_model, v, blk["profile"] * scale, left=np.nan, right=np.nan)
         angle, dist = np.meshgrid(edges[i:i + 2], d)
         x, y = _xy(angle, dist)
         ax.pcolormesh(x, y, values[:, None], cmap=cmap, norm=norm, shading="flat", rasterized=True)
+        corners_x.append(x[-1]), corners_y.append(y[-1])  # bordo esterno del ventaglio (d = d_max)
     for l_edge in (ls[0] - cfg.beam_fwhm_deg / 2, ls[-1] + cfg.beam_fwhm_deg / 2):
         x, y = _xy(l_edge, np.array([0, d_max]))
         ax.plot(x, y, color="#5fe3ff", lw=1, ls="--")
     ax.text(*_xy(ls[-1] + cfg.beam_fwhm_deg / 2 + 1.5, 15.5), "bordi del fascio", color="#5fe3ff", fontsize=8)
 
-    ref = min(use, key=lambda blk: abs(blk["b"]))
-    l_ref = ref["l"]
-    d_tan = R0_KPC * np.cos(np.radians(l_ref))
-    marks = {"A": 0.6, "B": d_tan, "C": 2 * d_tan}
-    vp = outer_peak(v, ref["profile"])
-    pos = outer_position(l_ref, 0.0, vp) if np.isfinite(vp) else None
-    if pos:
-        marks["D"] = pos[1]
     for name, dist in marks.items():
         x, y = _xy(l_ref, dist)
         ax.plot(x, y, "o", ms=15, mfc="white", mec="black")
@@ -303,8 +310,12 @@ def galaxy_map(blocks, v, out, cfg, max_abs_b=10.0, d_max=18.0):
     ax.text(-0.3, R0_KPC - 0.9, "Sole", color="#ffd54a", ha="right")
     ax.plot(0, 0, "+", color="white", ms=13)
     ax.text(0, -0.9, "centro galattico", color="white", ha="center", fontsize=8)
-    ax.set_xlim(-7, 17)
-    ax.set_ylim(-8, 13)
+    # cornice che include sempre tutto il ventaglio disegnato e i punti A-D, con un margine
+    margin = 2.0
+    all_x = np.concatenate(corners_x + [[0.0], [x for x, _ in (_xy(l_ref, d) for d in marks.values())]])
+    all_y = np.concatenate(corners_y + [[0.0, R0_KPC], [y for _, y in (_xy(l_ref, d) for d in marks.values())]])
+    ax.set_xlim(min(-7.0, all_x.min() - margin), max(17.0, all_x.max() + margin))
+    ax.set_ylim(min(-8.0, all_y.min() - margin), max(13.0, all_y.max() + margin))
     ax.set_aspect("equal")
     ax.set_xlabel("kpc")
     ax.set_ylabel("kpc")
@@ -317,8 +328,9 @@ def galaxy_map(blocks, v, out, cfg, max_abs_b=10.0, d_max=18.0):
     v_line = radial_velocity(l_ref, 0.0, d_line)[0]
     curve.plot(d_line, v_line, color="k", lw=2)
     curve.axhline(0, color="0.6", lw=.8)
+    mark_values = {name: float(radial_velocity(l_ref, 0.0, dist)[0]) for name, dist in marks.items()}
     for name, dist in marks.items():
-        value = float(radial_velocity(l_ref, 0.0, dist)[0])
+        value = mark_values[name]
         curve.plot(dist, value, "o", ms=15, mfc="white", mec="black")
         curve.text(dist, value, name, ha="center", va="center", fontsize=9, fontweight="bold")
         spec.axhline(value, color="0.7", lw=.8, ls=":")
@@ -326,11 +338,13 @@ def galaxy_map(blocks, v, out, cfg, max_abs_b=10.0, d_max=18.0):
     curve.set_ylabel("velocita' LSR (km/s)")
     curve.set_title(f"Velocita' attesa a l = {l_ref:.0f}")
     curve.grid(alpha=.25)
-    curve.set_ylim(-100, 100)
+    # il punto tangente puo' superare i +-100 km/s per longitudini lontane da 90 gradi
+    v_lim = max(100, max(abs(x) for x in mark_values.values()) + 15)
+    curve.set_ylim(-v_lim, v_lim)
 
     spec.plot(ref["profile"] * scale, v, color=DATA, lw=1.5)
     v_top = float(v_line.max())
-    spec.axhspan(v_top, 100, color="0.88")
+    spec.axhspan(v_top, v_lim, color="0.88")
     spec.text(0.97, 0.97, "oltre il massimo\nprevisto", transform=spec.transAxes, ha="right",
               va="top", fontsize=7.5)
     spec.set_xlabel("K" if cfg.tsys_k else "P/P rif.")
@@ -342,7 +356,9 @@ def galaxy_map(blocks, v, out, cfg, max_abs_b=10.0, d_max=18.0):
              "A: gas vicino a noi (v circa 0)      B: punto piu' interno, massima velocita' positiva\n"
              "C: si riattraversa l'orbita del Sole, di nuovo v circa 0      D: picco a velocita' negativa\n"
              "Fra A e C ogni velocita' corrisponde a due distanze (prima e dopo B): non si possono distinguere.\n"
-             "La zona brillante prima di C e' il picco vicino a 0 km/s: in buona parte puo' essere il gas vicino (A).",
+             "La zona brillante prima di C e' il picco vicino a 0 km/s: in buona parte puo' essere il gas vicino (A).\n"
+             "Il buco vicino a B non e' un errore: li' la velocita' prevista supera la banda registrata "
+             "(stessa fascia grigia \"oltre il massimo previsto\" a destra), quindi non abbiamo quel dato.",
              fontsize=8.5, ha="center", va="bottom")
     fig.subplots_adjust(bottom=0.17)
     _save(fig, out / "12_mappa_galassia.png")

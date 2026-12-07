@@ -1,0 +1,67 @@
+# Drift scan della notte tra il 5 e il 6/12/2026, stesso puntamento del 29/11.
+# Frequency switching attivo durante la registrazione (scarto 500 kHz); vedi il README
+# per cosa questo comporta nell'analisi.
+# Il file delle 07:23:41 (l'ultimo, incompleto) e' escluso: a meta' file l'rms crolla da 3,12
+# a circa 1,2 LSB, il ricevitore era in un altro stato (fine sessione).
+# I metadati SigMF non contengono sito e puntamento: vanno indicati qui.
+
+[site]
+name = "Bibbiano (Reggio Emilia)"
+lat_deg = 44.66                 # arrotondata (circa 1 km)
+lon_deg = 10.47
+height_m = 100.0                # quota assunta
+timezone = "Europe/Rome"
+
+[pointing]
+az_deg = 132.0                  # stesso puntamento del 29/11
+el_deg = 57.0
+
+[antenna]
+diameter_m = 1.0                # parabola offset
+beam_factor_deg = 70.0          # FWHM = beam_factor * lambda / D  (circa 14.8 gradi)
+# beam_fwhm_deg = 14.8          # se misurato, ha la precedenza
+
+[receiver]
+# solo a scopo documentale
+chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDR"
+onair_gain = 70                 # nessuna saturazione
+frequency_switching = "500 kHz, sempre attivo durante la registrazione (periodo non noto con certezza)"
+
+[calibration]
+# stessa catena e stesso guadagno del 29/11: si riusa la stessa misura caldo/freddo
+y_factor = 1.765
+tsys_k = 372.0
+source = "riusata dal 29/11 (stessa catena ricevente, stesso guadagno)"
+
+[processing]
+integration_s = 5.0             # durata di ogni spettro estratto
+nfft = 4096                     # 610 Hz per canale a 2.5 Msps
+rebin = 8                       # canali mediati in riduzione (circa 1 km/s)
+dc_halfwidth_bins = 4           # canali FFT interpolati attorno allo spike centrale
+usable_halfband_mhz = 0.65      # banda utile attorno alla frequenza centrale
+profile_minutes = 10.0          # durata di ogni profilo mediato
+off_min_abs_b_deg = 25.0        # |b| minima per il riferimento di banda (OFF); stesso puntamento del 29/11
+# il frequency switching (OFF a -500 kHz) crea un "fantasma" della riga reale a +105 km/s
+# topocentrici circa, con ampiezza proporzionale alla riga reale: percio' piu' forte proprio
+# vicino al passaggio sul piano galattico. Due conseguenze, scoperte confrontando finestre
+# simmetriche e asimmetriche sui dati reali:
+# 1) la finestra di guadagno (sotto) era simmetrica e prendeva il fantasma da un lato,
+#    gonfiando il guadagno delle integrazioni vicine al piano e abbassando tutto lo spettro
+#    (compresa la finestra di base negativa, altrimenti pulita): ora e' solo sul lato negativo.
+# 2) la finestra di base positiva [95,112] e' in velocita' LSR, ma il fantasma e' fisso in
+#    frequenza topocentrica: su una sessione di 12 h che spazia su mezzo cielo vcorr va da
+#    -24 a +33 km/s, troppo perche' una maschera di frequenza fissa copra il fantasma per
+#    tutte le integrazioni nella finestra LSR. Si usa quindi solo la finestra negativa, con
+#    un ordine 0 (livello costante, niente pendenza: con un solo lato non si puo' adattare
+#    una pendenza in modo affidabile).
+gain_window_kms = [[-135.0, -90.0]]   # in v topocentrica; solo lato negativo, senza fantasma
+baseline_windows_kms = [[-120.0, -90.0]]   # solo lato negativo (LSR)
+baseline_order = 0
+# frequenze disturbate da interpolare (MHz): gradino strumentale intermittente vicino a 1420 MHz
+mask_mhz = [[1419.945, 1420.045]]
+# ore locali con un disturbo noto: da verificare su questa sessione, per ora nessuna
+suspect_times = []
+# per le mappe: oltre +70 km/s il fantasma di frequency switching cresce (controllato profilo
+# per profilo: a +70 e' ancora piatto anche nei profili con riga piu' forte, da +80 in su cresce
+# con l'intensita' della riga reale); il resto della banda e' pulito
+map_velocity_limits_kms = [-103.0, 70.0]

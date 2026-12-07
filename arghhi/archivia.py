@@ -103,6 +103,53 @@ def archive_session(raw_dir, zip_path, extra_files=(), log=print, recordings=Non
     return zip_path
 
 
+def archive_in_chunks(raw_dir, zip_dir, cfg, chunk_bytes=10_000_000_000, delete_source=False, log=print):
+    """Come archive_session, ma a pezzi: utile quando lo spazio libero non basta a tenere
+    insieme i dati grezzi e l'intero archivio compresso.
+
+    Ogni pezzo e' uno ZIP verificato a se stante (stesso formato di archive_session, con il
+    suo SHA256SUMS). Con delete_source=True i file grezzi di un pezzo vengono cancellati
+    subito dopo la verifica di quel pezzo, cosi' lo spazio si libera mano a mano invece che
+    solo alla fine. Riavviabile: un pezzo gia' scritto viene solo riverificato, non rifatto.
+    """
+    recordings = find_recordings(raw_dir)
+    if not recordings:
+        raise FileNotFoundError(f"nessun file .sigmf-meta in {raw_dir}")
+    stem = archive_name(recordings, cfg).removesuffix(".zip")
+    zip_dir = Path(zip_dir) / stem
+
+    chunks, current, size = [], [], 0
+    for rec in recordings:
+        rec_size = rec.data_path.stat().st_size + rec.meta_path.stat().st_size
+        if current and size + rec_size > chunk_bytes:
+            chunks.append(current)
+            current, size = [], 0
+        current.append(rec)
+        size += rec_size
+    if current:
+        chunks.append(current)
+    log(f"{len(recordings)} registrazioni, {len(chunks)} pezzi da ~{chunk_bytes / 1e9:.0f} GB l'uno")
+
+    paths = []
+    for i, chunk in enumerate(chunks, 1):
+        target = zip_dir / f"parte{i:02d}di{len(chunks):02d}.zip"
+        log(f"--- pezzo {i}/{len(chunks)}: {len(chunk)} registrazioni, {target.name} ---")
+        archive_session(raw_dir, target, recordings=chunk, log=log)
+        paths.append(target)
+        if delete_source:
+            for rec in chunk:
+                cs8 = rec.data_path.with_suffix(".cs8")
+                if cs8.exists():
+                    if cs8.samefile(rec.data_path):
+                        cs8.unlink()
+                    else:
+                        log(f"ATTENZIONE: {cs8.name} diverso da {rec.data_path.name}, lasciato intatto")
+                rec.data_path.unlink()
+                rec.meta_path.unlink()
+            log(f"pezzo {i}: file grezzi cancellati ({len(chunk)} registrazioni)")
+    return paths
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="arghhi.archivia", description="Comprime i dati grezzi di una sessione.")
     ap.add_argument("raw", nargs="?", default="raw")

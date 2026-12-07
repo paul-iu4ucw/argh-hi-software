@@ -222,7 +222,7 @@ def _colormap():
     return plt.get_cmap("inferno").with_extremes(bad="#3a3f4b")  # grigio: non ancora osservato
 
 
-def plot_sky(observations, out):
+def plot_sky(observations, out, vmax=None):
     l, b, beam, profiles = good_profiles(observations)
     integral = np.nansum(profiles, axis=1) * (V_GRID[1] - V_GRID[0])
     lon, lat, grid = sky_grid(l, b, beam, integral)
@@ -230,7 +230,7 @@ def plot_sky(observations, out):
     lon_c = ((lon + 180) % 360 - 180)[order]
     fig, ax = plt.subplots(figsize=(14, 7))
     mesh = ax.pcolormesh(lon_c, lat, np.ma.masked_invalid(grid[:, order]), cmap=_colormap(),
-                         vmin=0, shading="nearest")
+                         vmin=0, vmax=vmax, shading="nearest")
     ax.axhline(0, color="white", lw=.7, ls=":")
     ax.set_xlim(180, -180)
     ax.set_xticks(range(180, -181, -30), [f"{x % 360}" for x in range(180, -181, -30)])
@@ -242,10 +242,10 @@ def plot_sky(observations, out):
     _save(fig, out / "mappa_cielo.png")
 
 
-def plot_lv(observations, out, max_abs_b=5.0):
+def plot_lv(observations, out, max_abs_b=5.0, vmax=None):
     lon, grid = lv_grid(*good_profiles(observations), max_abs_b=max_abs_b)
     fig, ax = plt.subplots(figsize=(14, 6))
-    mesh = ax.pcolormesh(lon, V_GRID, np.ma.masked_invalid(grid.T), cmap=_colormap(), vmin=0,
+    mesh = ax.pcolormesh(lon, V_GRID, np.ma.masked_invalid(grid.T), cmap=_colormap(), vmin=0, vmax=vmax,
                          shading="nearest")
     ax.set_xlim(270, 0)  # arco osservabile dall'Italia: da l = 0 a circa 250
     covered = lon[np.isfinite(grid).any(axis=1)]
@@ -259,10 +259,10 @@ def plot_lv(observations, out, max_abs_b=5.0):
     _save(fig, out / "mappa_longitudine_velocita.png")
 
 
-def plot_plane(observations, out):
+def plot_plane(observations, out, vmax=None):
     x, y, grid, seen = plane_grid(*good_profiles(observations), with_seen=True)
     fig, ax = plt.subplots(figsize=(10, 9))
-    mesh = ax.pcolormesh(x, y, np.ma.masked_invalid(grid), cmap=_colormap(), vmin=0, shading="nearest")
+    mesh = ax.pcolormesh(x, y, np.ma.masked_invalid(grid), cmap=_colormap(), vmin=0, vmax=vmax, shading="nearest")
     ax.set_facecolor("#3a3f4b")
     # guardate dal fascio ma senza dato affidabile (velocita' fuori dall'intervallo valido):
     # nere con tratteggio, per non confonderle con "nessun segnale"
@@ -303,14 +303,14 @@ def sun_view(l_deg, distance_kpc):
     return distance_kpc * np.sin(l), R0_KPC - distance_kpc * np.cos(l)
 
 
-def plot_references(observations, out):
+def plot_references(observations, out, vmax=None):
     """Mappa di orientamento: le zone osservate e dove stanno oggetti e costellazioni note."""
     x, y, grid = plane_grid(*good_profiles(observations))
     halo = [withStroke(linewidth=2.5, foreground="black")]
     fig, (full, near) = plt.subplots(1, 2, figsize=(17, 8.5))
     for ax in (full, near):
         ax.set_facecolor("#262b36")
-        ax.pcolormesh(x, y, np.ma.masked_invalid(grid), cmap=_colormap(), vmin=0, shading="nearest",
+        ax.pcolormesh(x, y, np.ma.masked_invalid(grid), cmap=_colormap(), vmin=0, vmax=vmax, shading="nearest",
                       alpha=.85)
         phi = np.linspace(0, 2 * np.pi, 400)
         for radius in (4.0, R0_KPC, 12.0, 16.0):
@@ -380,10 +380,20 @@ def build(root="mappe", log=print):
         log(f"nessuna osservazione in {root / 'dati'}")
         return
     write_index(observations, root)
-    plot_sky(observations, root)
-    plot_lv(observations, root)
-    plot_plane(observations, root)
-    plot_references(observations, root)
+    # in ogni gruppo la scala colore si basa sul valore grezzo (prima dello smoothing del
+    # fascio), non sul massimo della mappa gia' sfumata: resta stabile al variare della
+    # risoluzione della griglia, e le mappe dello stesso gruppo si possono confrontare a occhio.
+    profiles = good_profiles(observations)[3]
+    vmax_k = float(np.nanmax(profiles)) if np.isfinite(profiles).any() else None
+    integral = np.nansum(profiles, axis=1) * (V_GRID[1] - V_GRID[0])
+    vmax_kkms = float(np.nanmax(integral)) if np.isfinite(integral).any() else None
+    # mappa_longitudine_velocita', mappa_galassia e mappa_riferimenti sono tutte in temperatura
+    # d'antenna (K): condividono la stessa scala colore. mappa_cielo e' invece intensita'
+    # integrata (K km/s), un'altra grandezza: resta con la propria scala, a parte.
+    plot_sky(observations, root, vmax=vmax_kkms)
+    plot_lv(observations, root, vmax=vmax_k)
+    plot_plane(observations, root, vmax=vmax_k)
+    plot_references(observations, root, vmax=vmax_k)
     log(f"mappe aggiornate in {root.resolve()} ({len(observations)} osservazioni)")
 
 
