@@ -9,7 +9,9 @@ tocca mai `main` ne' il comportamento di --aggiungi-mappa).
 L'azimut/elevazione del file di configurazione sono solo un punto di partenza, non il
 puntamento reale (in passato la stima dai dati contro HI4PI e' differita fino a ~10 gradi in
 azimut e ~6 in elevazione). Il sito non deve mai mostrare una posizione finche' non e' stata
-stimata dai dati: per questo la sessione passa per fasi (campo "fase" di live/stato.json):
+stimata dai dati (stessa soglia di correlazione con cui --fit-pointing della pipeline principale
+riporta un risultato: i dati pubblicati qui sono comunque provvisori, non l'archivio definitivo):
+per questo la sessione passa per fasi (campo "fase" di live/stato.json):
 
   avvio         dati non ancora sufficienti per una stima affidabile del puntamento:
                 si pubblicano solo stato, orari e numero di profili.
@@ -49,9 +51,6 @@ RECORDING_RECENT_S = 15 * 60    # oltre questa eta' l'ultima registrazione chius
 
 MIN_PROFILI_DEFAULT = 12                  # 2 ore a 10 min/profilo
 SOGLIA_CORRELAZIONE_DEFAULT = 0.9
-MARGINE_VICINI_DEFAULT = 0.02
-TOLLERANZA_POSIZIONE_DEFAULT = 3.0        # gradi, in azimut e in elevazione
-MARGINE_STABILITA_PROFILI_DEFAULT = 3     # profili tolti per il confronto di stabilita'
 
 
 # ---------------------------------------------------------------- sessione corrente
@@ -80,11 +79,48 @@ def group_sessions(recs):
     return groups
 
 
-def current_session(raw_dir, timezone_name, requested=None, now=None):
+def _cached_session_bounds(spettri_dir):
+    """(inizio, fine) coperti dalla cache di una sessione, o None se vuota.
+
+    Legge solo l'intestazione di ogni .npz (gia' fatto altrove in extract.py per _is_cached):
+    costa poco anche per un centinaio di file.
+    """
+    bounds = None
+    for p in Path(spettri_dir).glob("*.npz"):
+        with np.load(p) as z:
+            n = len(z["spec"])
+            if n == 0:
+                continue
+            t0, t1 = float(z["t0"]), float(z["t0"]) + n * float(z["tint"])
+        bounds = (t0, t1) if bounds is None else (min(bounds[0], t0), max(bounds[1], t1))
+    return bounds
+
+
+def _continuing_session_key(cache_root, new_start_unix):
+    """Id della sessione gia' in cache che si collega a new_start_unix, se c'e'.
+
+    Un file raw piu' vecchio puo' sparire (es. cancellato per fare spazio) prima che la
+    registrazione corrente si fermi per davvero: senza questo controllo l'id della sessione
+    live cambierebbe (verrebbe ricalcolato dal primo file rimasto) e i profili gia' incorporati
+    andrebbero persi dal conteggio. Si considera la stessa sessione se l'ultimo dato in cache
+    finisce entro MAX_GAP_S da new_start_unix.
+    """
+    best = None
+    for spettri_dir in Path(cache_root).glob("*/spettri"):
+        bounds = _cached_session_bounds(spettri_dir)
+        if bounds and new_start_unix - bounds[1] <= MAX_GAP_S:
+            if best is None or bounds[1] > best[1]:
+                best = (spettri_dir.parent.name, bounds[1])
+    return best[0] if best else None
+
+
+def current_session(raw_dir, timezone_name, requested=None, now=None, cache_root=None):
     """(id sessione, registrazioni del gruppo piu' recente).
 
     Con `requested` i dati vengono solo dalla cache gia' estratta in precedenza (lista vuota):
-    serve per rielaborare una sessione passata senza toccare i dati grezzi.
+    serve per rielaborare una sessione passata senza toccare i dati grezzi. Con `cache_root`,
+    se la sessione e' gia' iniziata in una cache precedente (vedi _continuing_session_key) si
+    riusa il suo id anche se i primi file grezzi non ci sono piu'.
     """
     if requested:
         return requested, []
@@ -92,39 +128,28 @@ def current_session(raw_dir, timezone_name, requested=None, now=None):
     if not recs:
         raise FileNotFoundError(f"nessuna registrazione {ONAIR_GLOB} in {raw_dir}")
     group = group_sessions(recs)[-1]
-    return session_id(group[0].t0_unix, timezone_name), group
+    session_key = session_id(group[0].t0_unix, timezone_name)
+    if cache_root is not None:
+        session_key = _continuing_session_key(cache_root, group[0].t0_unix) or session_key
+    return session_key, group
 
 
 # ---------------------------------------------------------------- stima del puntamento
-def _neighbor_margin_ok(fit, margine):
-    r = fit["r"]
-    i, j = np.unravel_index(np.nanargmax(r), r.shape)
-    best = r[i, j]
-    for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        ni, nj = i + di, j + dj
-        if 0 <= ni < r.shape[0] and 0 <= nj < r.shape[1]:
-            neighbor = r[ni, nj]
-            if not (np.isfinite(neighbor) and best - neighbor >= margine):
-                return False
-    return True
-
-
 def estimate_pointing(model, result, blocks, cfg, args):
-    """(fit, None) se il puntamento e' stimato con affidabilita', altrimenti (None, messaggio)."""
-    margin = args.margine_stabilita_profili
-    if len(blocks) - margin < args.min_profili:
-        return None, "profili insufficienti per il controllo di stabilita'"
+    """(fit, None) se il puntamento e' stimato con affidabilita', altrimenti (None, messaggio).
+
+    Stessa soglia (correlazione minima, niente sul bordo della griglia) con cui --fit-pointing
+    della pipeline principale riporta un risultato: live e' automatico e non supervisionato, ma
+    i dati pubblicati sono provvisori (il ramo live non accumula storia, non e' l'archivio
+    definitivo), quindi non serve un controllo piu' severo di quello che si userebbe a occhio.
+    """
+    if len(blocks) < args.min_profili:
+        return None, f"profili insufficienti ({len(blocks)} < {args.min_profili})"
     fit = cmp.fit_pointing(model, result, blocks, cfg)
-    fit_prev = cmp.fit_pointing(model, result, blocks[:-margin], cfg)
     if fit["on_edge"]:
         return None, "il puntamento migliore e' sul bordo della griglia di ricerca"
     if fit["best_r"] < args.soglia_correlazione:
         return None, f"correlazione troppo bassa ({fit['best_r']:.2f} < {args.soglia_correlazione:.2f})"
-    if not _neighbor_margin_ok(fit, args.margine_vicini):
-        return None, "il massimo non e' sufficientemente marcato rispetto ai punti vicini"
-    if (abs(fit["best_az"] - fit_prev["best_az"]) > args.tolleranza_posizione_gradi
-            or abs(fit["best_el"] - fit_prev["best_el"]) > args.tolleranza_posizione_gradi):
-        return None, "la stima non e' ancora stabile rispetto al giro precedente"
     return fit, None
 
 
@@ -195,17 +220,20 @@ def _iso(t_unix):
 
 def build_state(cfg, args, log=print):
     """Rileva la sessione corrente, estrae gli spettri mancanti e ne analizza lo stato."""
-    session_key, recs = current_session(args.raw, cfg.timezone, args.sessione)
+    session_key, recs = current_session(args.raw, cfg.timezone, args.sessione, cache_root=args.cache)
     cache_dir = Path(args.cache) / session_key / "spettri"
     if recs:
-        paths = extract_recordings(recs, cache_dir, cfg.integration_s, cfg.nfft, args.jobs, log)
+        extract_recordings(recs, cache_dir, cfg.integration_s, cfg.nfft, args.jobs, log)
         end_unix = recs[-1].t0_unix + recs[-1].duration_s
         stato = "attivo" if time.time() - end_unix < RECORDING_RECENT_S else "fermo"
     else:
-        paths = sorted(cache_dir.glob(f"*_n{cfg.nfft}_t{cfg.integration_s:g}.npz"))
-        if not paths:
-            raise FileNotFoundError(f"nessuno spettro in cache per la sessione {session_key} ({cache_dir})")
         stato = "fermo"
+    # non solo gli spettri di `recs`: un file grezzo puo' essere stato cancellato (per fare
+    # spazio) dopo essere stato estratto in un giro precedente, ma lo spettro in cache resta
+    # valido e va tenuto nella sessione.
+    paths = sorted(cache_dir.glob(f"*_n{cfg.nfft}_t{cfg.integration_s:g}.npz"))
+    if not paths:
+        raise FileNotFoundError(f"nessuno spettro in cache per la sessione {session_key} ({cache_dir})")
 
     data = load_spectra(paths)
     prev = read_previous_state(args.worktree, session_key)
@@ -340,9 +368,6 @@ def main(argv=None):
                      help="vietato in produzione: salta la stima del puntamento (solo per prove interne)")
     ap.add_argument("--min-profili", type=int, default=MIN_PROFILI_DEFAULT)
     ap.add_argument("--soglia-correlazione", type=float, default=SOGLIA_CORRELAZIONE_DEFAULT)
-    ap.add_argument("--margine-vicini", type=float, default=MARGINE_VICINI_DEFAULT)
-    ap.add_argument("--tolleranza-posizione-gradi", type=float, default=TOLLERANZA_POSIZIONE_DEFAULT)
-    ap.add_argument("--margine-stabilita-profili", type=int, default=MARGINE_STABILITA_PROFILI_DEFAULT)
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)

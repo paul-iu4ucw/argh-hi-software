@@ -84,15 +84,25 @@ def extract_recordings(recs, cache_dir, integration_s=5.0, nfft=4096, jobs=4, lo
 
 
 def extract(raw_dir, cache_dir, integration_s=5.0, nfft=4096, jobs=4, log=print):
+    cache_dir = Path(cache_dir)
+    pattern = f"*_n{nfft}_t{integration_s:g}.npz"
     recs = find_recordings(raw_dir)
     if not recs:
         # dati grezzi archiviati altrove: bastano gli spettri gia' estratti
-        cached = sorted(Path(cache_dir).glob(f"*_n{nfft}_t{integration_s:g}.npz"))
+        cached = sorted(cache_dir.glob(pattern))
         if cached:
             log(f"nessun dato grezzo in {raw_dir}: uso {len(cached)} spettri gia' estratti in {cache_dir}")
             return cached
         raise FileNotFoundError(f"nessun file .sigmf-meta in {raw_dir}")
-    return extract_recordings(recs, cache_dir, integration_s, nfft, jobs, log)
+    paths = extract_recordings(recs, cache_dir, integration_s, nfft, jobs, log)
+    # alcuni file grezzi di questa stessa sessione possono essere stati cancellati nel frattempo
+    # (es. per fare spazio, a meta' sessione): i loro spettri restano validi in cache e vanno
+    # tenuti, non solo quelli dei file grezzi ancora presenti in raw_dir.
+    extra = sorted(set(cache_dir.glob(pattern)) - set(paths))
+    if extra:
+        log(f"{len(extra)} spettri gia' estratti in precedenza (file grezzi non piu' presenti) inclusi comunque")
+        paths = sorted(set(paths) | set(extra))
+    return paths
 
 
 def load_spectra(paths):

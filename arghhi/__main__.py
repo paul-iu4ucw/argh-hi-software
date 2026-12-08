@@ -12,7 +12,7 @@ import numpy as np
 from . import analysis
 from . import compare as cmp
 from . import mappe, plots, sky
-from .archivia import archive_name, archive_session
+from .archivia import archive_name, archive_session, default_archive_dir
 from .config import load_config
 from .extract import extract, load_spectra
 from .geometry import geometry
@@ -149,7 +149,7 @@ def main(argv=None):
         mappe.build(args.mappe)
     if args.archivia:
         recordings = find_recordings(args.raw)
-        archive_session(args.raw, Path("archivio") / archive_name(recordings, cfg), [args.config])
+        archive_session(args.raw, default_archive_dir() / archive_name(recordings, cfg), [args.config])
 
 
 if __name__ == "__main__":

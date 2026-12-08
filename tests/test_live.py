@@ -24,9 +24,7 @@ CFG = Config(site_name="test", lat_deg=44.66, lon_deg=10.47, height_m=100, timez
 
 
 def args_ns(**overrides):
-    base = dict(no_stima_puntamento=False, min_profili=12, soglia_correlazione=0.9,
-                margine_vicini=0.02, tolleranza_posizione_gradi=3.0, margine_stabilita_profili=3,
-                data="data/hi4pi")
+    base = dict(no_stima_puntamento=False, min_profili=12, soglia_correlazione=0.9, data="data/hi4pi")
     base.update(overrides)
     return Namespace(**base)
 
@@ -127,6 +125,56 @@ def test_current_session_requested_skips_scan(tmp_path):
     assert session_key == "20261206-1111" and group == []
 
 
+def test_current_session_continues_despite_deleted_early_raw(tmp_path):
+    """Se il primo file grezzo di una sessione e' stato cancellato (fatto spazio) ma lo
+    spettro e' gia' in cache, l'id della sessione non deve cambiare al giro successivo."""
+    import os
+    from datetime import datetime, timezone
+
+    cache_root = tmp_path / "cache"
+    old_session_key = "20261207-1702"
+    spettri = cache_root / old_session_key / "spettri"
+    spettri.mkdir(parents=True)
+    old_t0 = T0
+    np.savez(spettri / "onair_astro_old_n1024_t5.npz", spec=np.zeros((10, 1)), stats=np.zeros((10, 2)),
+             tint=5.0, t0=old_t0, fs=FS, fc=F_HI_HZ, size=10)
+
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    new_t0 = old_t0 + 10 * 5.0 + 3600  # dopo la fine della cache, entro MAX_GAP_S
+    new_iso = datetime.fromtimestamp(new_t0, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_recording(raw_dir, "onair_astro_new", new_iso)
+    old_mtime = time.time() - 3600
+    os.utime(raw_dir / "onair_astro_new.sigmf-data", (old_mtime, old_mtime))
+
+    session_key, group = current_session(raw_dir, "Europe/Rome", cache_root=cache_root, now=time.time())
+    assert session_key == old_session_key
+    assert [r.name for r in group] == ["onair_astro_new"]
+
+
+def test_current_session_ignores_cache_too_far_in_the_past(tmp_path):
+    import os
+    from datetime import datetime, timezone
+
+    cache_root = tmp_path / "cache"
+    spettri = cache_root / "20261201-0000" / "spettri"
+    spettri.mkdir(parents=True)
+    old_t0 = T0
+    np.savez(spettri / "onair_astro_old_n1024_t5.npz", spec=np.zeros((10, 1)), stats=np.zeros((10, 2)),
+             tint=5.0, t0=old_t0, fs=FS, fc=F_HI_HZ, size=10)
+
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    new_t0 = old_t0 + 10 * 5.0 + 20 * 3600  # molto oltre MAX_GAP_S
+    new_iso = datetime.fromtimestamp(new_t0, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_recording(raw_dir, "onair_astro_new", new_iso)
+    old_mtime = time.time() - 3600
+    os.utime(raw_dir / "onair_astro_new.sigmf-data", (old_mtime, old_mtime))
+
+    session_key, group = current_session(raw_dir, "Europe/Rome", cache_root=cache_root, now=time.time())
+    assert session_key != "20261201-0000"
+
+
 def test_group_sessions_splits_on_gap():
     class R:
         def __init__(self, t0, dur):
@@ -187,7 +235,9 @@ def test_stable_estimate_reaches_registrazione(monkeypatch, tmp_path):
     assert obs.rows[-1]["ra_deg"] == pytest.approx(state["ra_deg"], abs=2.0)
 
 
-def test_published_pointing_does_not_change_if_unstable(monkeypatch, tmp_path):
+def test_published_pointing_does_not_worsen(monkeypatch, tmp_path):
+    """Nessun controllo di stabilita' (stessa soglia di --fit-pointing): basta correlazione
+    sufficiente. L'unica protezione rimasta e' che il puntamento pubblicato non peggiora mai."""
     accepted_az, accepted_el = CFG.az_deg + 4.0, CFG.el_deg + 2.0
     monkeypatch.setattr("arghhi.compare.fit_pointing",
                          fake_fit_pointing_factory(accepted_az, accepted_el, r_stable=0.95))
@@ -199,20 +249,25 @@ def test_published_pointing_does_not_change_if_unstable(monkeypatch, tmp_path):
     prev = read_previous_state(tmp_path, "sess5")
     assert prev is not None and prev["puntamento"]["azimut_gradi"] == pytest.approx(accepted_az)
 
-    # un secondo giro, con piu' dati, dove la stima "attuale" diverge da quella sui dati meno
-    # recenti: estimate_pointing deve rifiutarla come instabile.
-    def unstable_fit(model, result, blocks, cfg, az_half=14.0, el_half=12.0, step=2.0):
-        az_now = cfg.az_deg + 10.0 if len(blocks) == n_blocks_full else cfg.az_deg + 4.0
-        return fake_fit_pointing_factory(az_now, accepted_el, r_stable=0.95)(model, result, blocks, cfg,
-                                                                              az_half, el_half, step)
-
+    # un secondo giro con una posizione diversa ma correlazione peggiore (entrambe ben dentro la
+    # griglia di ricerca, lontane dal bordo): non deve sostituire quella gia' pubblicata.
+    other_az = accepted_az + 6.0
+    monkeypatch.setattr("arghhi.compare.fit_pointing",
+                         fake_fit_pointing_factory(other_az, accepted_el, r_stable=0.91))
     data2 = make_data(n_profiles=20)
-    n_blocks_full = 20
-    monkeypatch.setattr("arghhi.compare.fit_pointing", unstable_fit)
     state2, meta2, blocks2, result2, cfg2 = analyze(data2, "sess5", "attivo", CFG, args, prev_pt=prev["puntamento"])
     assert state2["fase"] == "registrazione"
     assert state2["puntamento"]["azimut_gradi"] == pytest.approx(accepted_az, abs=0.01)
     assert state2["puntamento"]["elevazione_gradi"] == pytest.approx(accepted_el, abs=0.01)
+
+    # un terzo giro con la stessa posizione ma correlazione migliore: stavolta aggiorna, anche se
+    # la posizione e' diversa dalla precedente (nessun vincolo di stabilita', solo che non
+    # peggiori la correlazione).
+    monkeypatch.setattr("arghhi.compare.fit_pointing",
+                         fake_fit_pointing_factory(other_az, accepted_el, r_stable=0.97))
+    state3, meta3, blocks3, result3, cfg3 = analyze(data2, "sess5", "attivo", CFG, args, prev_pt=prev["puntamento"])
+    assert state3["fase"] == "registrazione"
+    assert state3["puntamento"]["azimut_gradi"] == pytest.approx(other_az, abs=0.01)
 
 
 # ---------------------------------------------------------------- scrittura e idempotenza

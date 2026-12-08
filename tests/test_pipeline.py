@@ -60,6 +60,18 @@ def test_cached_spectra_work_without_raw(tmp_path):
     assert extract(tmp_path, tmp_path / "cache", **args) == paths
 
 
+def test_cached_spectra_kept_when_some_raw_deleted_mid_session(tmp_path):
+    """Un file grezzo puo' essere cancellato (per fare spazio) mentre altri della stessa
+    sessione restano: lo spettro gia' estratto non deve sparire dal risultato."""
+    write_recording(tmp_path, "a", tone_hz=100e3)
+    write_recording(tmp_path, "b", tone_hz=200e3)
+    args = dict(integration_s=0.05, nfft=1024, jobs=1, log=lambda *_: None)
+    paths = extract(tmp_path, tmp_path / "cache", **args)
+    for f in tmp_path.glob("a.*"):
+        f.unlink()
+    assert sorted(extract(tmp_path, tmp_path / "cache", **args)) == sorted(paths)
+
+
 def test_remove_dc():
     spec = np.ones((2, 64), np.float32)
     spec[:, 30:35] = 100

@@ -136,15 +136,27 @@ Se `raw/` è vuota, il programma usa gli spettri già estratti nella cartella de
 ### Archiviare i dati grezzi
 
 ```bash
-python -m arghhi.archivia raw
+python -m arghhi.archivia raw [--blocco-gb 10] [--cancella]
 ```
 
-Crea in `archivio/` un normale file ZIP per sessione, con il nome della cartella dei risultati
-(data, orari, puntamento), con i dati, i metadati, la configurazione
-e le impronte SHA-256. La compressione è senza perdite e l'archivio viene riletto e verificato.
-Con campioni di circa 1,5 livelli rms occupa circa un terzo (la sola codifica di Huffman è
-quasi al limite teorico). Gli originali **non** vengono cancellati. Ogni sessione va tenuta in
-una cartella di dati grezzi separata.
+Crea, per sessione, una serie di file ZIP a blocchi (di default 10 GB l'uno, in una cartella con
+il nome della cartella dei risultati: data, orari, puntamento), con i dati, i metadati, la
+configurazione e le impronte SHA-256. La compressione è senza perdite e ogni blocco viene riletto
+e verificato subito dopo essere stato scritto. Con campioni di circa 1,5 livelli rms occupa circa
+un terzo (la sola codifica di Huffman è quasi al limite teorico). A blocchi, invece che in un
+unico ZIP, perché i dati grezzi di una sessione lunga possono superare lo spazio libero su disco
+se devono coesistere per intero con l'archivio compresso.
+
+Senza `--cancella` gli originali **non** vengono cancellati (comportamento di default, utile per
+riprovare o controllare). Con `--cancella` i file grezzi di ogni blocco vengono cancellati subito
+dopo la verifica di quel blocco, così lo spazio si libera mano a mano invece che solo alla fine;
+l'operazione è riavviabile: un blocco già scritto viene solo riverificato, non rifatto. Ogni
+sessione va tenuta in una cartella di dati grezzi separata.
+
+La destinazione di default è `D:\` se quel disco esiste (dove restano gli archivi delle sessioni
+passate), altrimenti `archivio/` dentro il progetto; sovrascrivibile con `-d/--destinazione` oppure
+con la variabile d'ambiente `ARGH_ARCHIVE_DIR` (usata solo se `-d` non è indicata). La stessa
+risoluzione vale per `--archivia` della pipeline principale.
 
 ### Stato "live" della sessione in corso
 
@@ -179,12 +191,12 @@ sessione può essere `attivo` ed essere ancora in `avvio` (pochi dati), o `fermo
 
 Si passa da `avvio` a `registrazione` solo quando, a partire da un numero minimo di profili
 (`--min-profili`, default 12 = 2 ore), la stima del puntamento è affidabile: non sul bordo della
-griglia di ricerca, con correlazione sopra una soglia (`--soglia-correlazione`, default 0,9), con
-un massimo marcato rispetto ai punti vicini della griglia (`--margine-vicini`, default 0,02) e
-stabile rispetto allo stesso calcolo ripetuto togliendo gli ultimi profili
-(`--margine-stabilita-profili`, default 3) entro una tolleranza (`--tolleranza-posizione-gradi`,
-default 3°). Una volta in `registrazione`, il puntamento pubblicato cambia solo se una stima
-successiva è altrettanto stabile e non peggiora la correlazione: non torna mai ad `avvio`.
+griglia di ricerca, con correlazione sopra una soglia (`--soglia-correlazione`, default 0,9) —
+la stessa soglia con cui `--fit-pointing` della pipeline principale riporta un risultato: `live`
+gira da solo senza supervisione, ma i dati pubblicati sul ramo `live` sono provvisori (non è
+l'archivio definitivo), quindi non serve un controllo più severo di quello con cui si
+accetterebbe a occhio lo stesso risultato. Una volta in `registrazione`, il puntamento pubblicato
+cambia solo se una stima successiva non peggiora la correlazione: non torna mai ad `avvio`.
 `--no-stima-puntamento` (solo per prove interne: **da non usare in produzione**) salta del tutto
 la stima e tiene la sessione in `avvio`.
 
@@ -192,8 +204,11 @@ Le registrazioni si leggono da `--raw` (default dalla variabile d'ambiente `ARGH
 dal percorso delle registrazioni di OnAir), senza spostarle né cancellarle; un file viene
 considerato ancora in scrittura (e quindi ignorato) se modificato negli ultimi 2 minuti. Gli
 spettri estratti si accumulano in `live_cache/` (separata da `output/`, per non interferire mai
-con l'elaborazione manuale). `--no-push` lascia i file solo nella worktree locale
-(`live_worktree/`, creata al primo avvio), utile per provare senza pubblicare nulla.
+con l'elaborazione manuale) e restano validi anche se il file grezzo corrispondente viene poi
+cancellato per fare spazio: lo script riconosce che è la stessa sessione (purché la pausa resti
+sotto le 6 ore) e non perde i profili già incorporati. `--no-push` lascia i file solo nella
+worktree locale (`live_worktree/`, creata al primo avvio), utile per provare senza pubblicare
+nulla.
 
 Per farlo girare da solo: Utilità di pianificazione di Windows, un'attività ogni 30-60 minuti,
 azione "Avvia un programma" con `<repo>\.venv\Scripts\python.exe`, argomenti `-m arghhi.live

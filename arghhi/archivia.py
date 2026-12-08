@@ -2,14 +2,19 @@
 
 I campioni IQ a 8 bit occupano pochi livelli e sono quasi rumore bianco: la sola codifica di
 Huffman (DEFLATE senza ricerca di ripetizioni) arriva vicino al limite teorico ed e' molto
-piu' veloce della compressione normale. Il risultato e' un normale file ZIP.
+piu' veloce della compressione normale. Il risultato e' una serie di file ZIP a blocchi (di
+default 10 GB l'uno), cosi' da non dover tenere insieme sul disco i dati grezzi e l'intero
+archivio compresso.
 
-I file originali NON vengono cancellati.
+I file originali vengono cancellati solo con --cancella, e solo dopo che il blocco relativo e'
+stato riverificato.
 
-Uso:  python -m arghhi.archivia raw [-d archivio] [-c config.toml]
+Uso:  python -m arghhi.archivia raw [-d archivio] [-c config.toml] [--blocco-gb 10] [--cancella]
 """
 import argparse
 import hashlib
+import os
+import time
 import zipfile
 import zlib
 from pathlib import Path
@@ -19,7 +24,35 @@ from .sessione import MAX_GAP_S, folder_name
 from .sigmf import find_recordings
 
 CHUNK = 8 * 1024 * 1024
+UNLINK_RETRIES = 5
+UNLINK_RETRY_DELAY_S = 2.0
+
+
+def _unlink_with_retry(path):
+    """Un file appena letto puo' restare bloccato un istante (antivirus, indicizzazione): si
+    riprova invece di far fallire tutto il blocco (i file precedenti sarebbero gia' stati
+    cancellati, e lo ZIP di questo blocco e' gia' verificato)."""
+    for attempt in range(UNLINK_RETRIES):
+        try:
+            path.unlink()
+            return
+        except PermissionError:
+            if attempt == UNLINK_RETRIES - 1:
+                raise
+            time.sleep(UNLINK_RETRY_DELAY_S)
 MANIFEST = "SHA256SUMS"
+ARCHIVE_DIR_DEFAULT = r"D:\\"
+
+
+def default_archive_dir():
+    """D:\\, se il disco esiste (dove stanno gli archivi delle sessioni passate); altrimenti
+    `archivio/` dentro il progetto. Sovrascrivibile con la variabile d'ambiente ARGH_ARCHIVE_DIR.
+    """
+    env = os.environ.get("ARGH_ARCHIVE_DIR")
+    if env:
+        return Path(env)
+    d = Path(ARCHIVE_DIR_DEFAULT)
+    return d if d.exists() else Path("archivio")
 
 
 def _add_data(archive, path):
@@ -103,7 +136,8 @@ def archive_session(raw_dir, zip_path, extra_files=(), log=print, recordings=Non
     return zip_path
 
 
-def archive_in_chunks(raw_dir, zip_dir, cfg, chunk_bytes=10_000_000_000, delete_source=False, log=print):
+def archive_in_chunks(raw_dir, zip_dir, cfg, chunk_bytes=10_000_000_000, delete_source=False, log=print,
+                       recordings=None):
     """Come archive_session, ma a pezzi: utile quando lo spazio libero non basta a tenere
     insieme i dati grezzi e l'intero archivio compresso.
 
@@ -112,7 +146,7 @@ def archive_in_chunks(raw_dir, zip_dir, cfg, chunk_bytes=10_000_000_000, delete_
     subito dopo la verifica di quel pezzo, cosi' lo spazio si libera mano a mano invece che
     solo alla fine. Riavviabile: un pezzo gia' scritto viene solo riverificato, non rifatto.
     """
-    recordings = find_recordings(raw_dir)
+    recordings = recordings or find_recordings(raw_dir)
     if not recordings:
         raise FileNotFoundError(f"nessun file .sigmf-meta in {raw_dir}")
     stem = archive_name(recordings, cfg).removesuffix(".zip")
@@ -141,30 +175,36 @@ def archive_in_chunks(raw_dir, zip_dir, cfg, chunk_bytes=10_000_000_000, delete_
                 cs8 = rec.data_path.with_suffix(".cs8")
                 if cs8.exists():
                     if cs8.samefile(rec.data_path):
-                        cs8.unlink()
+                        _unlink_with_retry(cs8)
                     else:
                         log(f"ATTENZIONE: {cs8.name} diverso da {rec.data_path.name}, lasciato intatto")
-                rec.data_path.unlink()
-                rec.meta_path.unlink()
+                _unlink_with_retry(rec.data_path)
+                _unlink_with_retry(rec.meta_path)
             log(f"pezzo {i}: file grezzi cancellati ({len(chunk)} registrazioni)")
     return paths
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="arghhi.archivia", description="Comprime i dati grezzi di una sessione.")
+    ap = argparse.ArgumentParser(prog="arghhi.archivia",
+                                  description="Comprime i dati grezzi di una sessione, a blocchi.")
     ap.add_argument("raw", nargs="?", default="raw")
-    ap.add_argument("-d", "--destinazione", default="archivio")
+    ap.add_argument("-d", "--destinazione", default=None,
+                     help="default: D:\\ se esiste, altrimenti archivio/ (o ARGH_ARCHIVE_DIR)")
     ap.add_argument("-c", "--config", default="config.toml")
+    ap.add_argument("--blocco-gb", type=float, default=10.0, help="dimensione di ogni blocco ZIP, in GB")
+    ap.add_argument("--cancella", action="store_true",
+                     help="cancella i file grezzi di ogni blocco dopo la verifica")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
+    dest = Path(args.destinazione) if args.destinazione else default_archive_dir()
     sessions = group_sessions(find_recordings(args.raw))
     if not sessions:
         raise SystemExit(f"nessuna registrazione in {args.raw}")
     if len(sessions) > 1:
         print(f"ATTENZIONE: {len(sessions)} sessioni; il puntamento nel nome viene da {args.config} per tutte")
     for recordings in sessions:
-        target = Path(args.destinazione) / archive_name(recordings, cfg)
-        archive_session(args.raw, target, [args.config], recordings=recordings)
+        archive_in_chunks(args.raw, dest, cfg, chunk_bytes=int(args.blocco_gb * 1e9),
+                           delete_source=args.cancella, recordings=recordings)
 
 
 if __name__ == "__main__":
