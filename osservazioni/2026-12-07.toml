@@ -46,9 +46,8 @@ profile_minutes = 10.0          # durata di ogni profilo mediato
 off_min_abs_b_deg = 25.0        # |b| minima per il riferimento di banda (OFF)
 # frequenze disturbate da interpolare (MHz): gradino strumentale intermittente vicino a 1420 MHz
 mask_mhz = [[1419.945, 1420.045]]
-# ore locali con un disturbo noto: tsys apparente sale da ~275 K (09:47) a un plateau di ~315-334 K
-# (10:47-13:17), poi rientra a ~250-260 K entro le 14:30-15:05 (tornato al livello di base).
-# sospetto riscaldamento solare diretto dell'SDR (dentro un secchio bianco, esposto al sole in
-# tarda mattinata). Finestra verificata sui dati fino alle 15:05 del 8/12; da raffinare ancora con
-# altre sessioni se il rientro non e' sempre cosi' netto.
-suspect_times = [["09:45", "14:15"]]
+# tsys apparente sale da ~275 K (09:47) a un plateau di ~315-334 K (10:47-13:17), poi rientra a
+# ~250-260 K entro le 14:30-15:05: sospetto riscaldamento solare diretto dell'SDR (dentro un
+# secchio bianco, esposto al sole in tarda mattinata), ma non segnato come intervallo sospetto:
+# resta piu' rumoroso, non scartato (richiesta esplicita dell'utente, 8/12/2026).
+suspect_times = []
