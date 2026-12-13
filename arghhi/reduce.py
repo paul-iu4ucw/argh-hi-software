@@ -197,7 +197,8 @@ def block_average(result, minutes):
         if idx.size < nominal / 2:
             continue
         l = np.degrees(np.angle(np.mean(np.exp(1j * np.radians(result["l"][idx]))))) % 360
+        ra = np.degrees(np.angle(np.mean(np.exp(1j * np.radians(result["ra"][idx]))))) % 360
         blocks.append(dict(idx=idx, t=t[idx].mean(), l=l, b=result["b"][idx].mean(),
-                           ra=result["ra"][idx].mean(), dec=result["dec"][idx].mean(),
+                           ra=ra, dec=result["dec"][idx].mean(),
                            profile=result["dyn"][idx].mean(axis=0)))
     return blocks

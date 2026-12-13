@@ -51,6 +51,7 @@ RECORDING_RECENT_S = 15 * 60    # oltre questa eta' l'ultima registrazione chius
 
 MIN_PROFILI_DEFAULT = 12                  # 2 ore a 10 min/profilo
 SOGLIA_CORRELAZIONE_DEFAULT = 0.9
+MARGINE_CORRELAZIONE_DEFAULT = 0.01       # evita di rincorrere una cresta piatta nella griglia
 
 
 # ---------------------------------------------------------------- sessione corrente
@@ -265,8 +266,10 @@ def analyze(data, session_key, stato, cfg, args, prev_pt, log=print):
 
     # prev_pt: puntamento gia' pubblicato in precedenza per questa stessa sessione (se c'e'): una
     # volta stimato con affidabilita' non si torna ad "avvio" solo perche' un giro successivo non
-    # conferma una stima migliore (vedi modulo: "il puntamento pubblicato cambia solo se ... non
-    # peggiora").
+    # conferma una stima migliore (vedi modulo: il puntamento pubblicato cambia solo se la nuova
+    # stima migliora la correlazione di piu' di MARGINE_CORRELAZIONE_DEFAULT; la superficie di
+    # correlazione vicino al massimo e' spesso piuttosto piatta, quindi senza questo margine az/el
+    # accettati oscillano di qualche grado da un giro all'altro solo per rumore).
     messaggio = None
     fit = blocks_ref = model = None
     if len(blocks_nom) < args.min_profili:
@@ -294,7 +297,7 @@ def analyze(data, session_key, stato, cfg, args, prev_pt, log=print):
     if fit is not None:
         az, el, r, n = fit["best_az"], fit["best_el"], fit["best_r"], len(blocks_ref)
         incertezza = float(fit["az"][1] - fit["az"][0])
-        if prev_pt is not None and r < prev_pt["correlazione"]:
+        if prev_pt is not None and r < prev_pt["correlazione"] + args.margine_correlazione:
             az, el, r, n, incertezza = (prev_pt["azimut_gradi"], prev_pt["elevazione_gradi"],
                                          prev_pt["correlazione"], prev_pt["profili_usati"],
                                          prev_pt["incertezza_gradi"])
@@ -368,6 +371,10 @@ def main(argv=None):
                      help="vietato in produzione: salta la stima del puntamento (solo per prove interne)")
     ap.add_argument("--min-profili", type=int, default=MIN_PROFILI_DEFAULT)
     ap.add_argument("--soglia-correlazione", type=float, default=SOGLIA_CORRELAZIONE_DEFAULT)
+    ap.add_argument("--margine-correlazione", type=float, default=MARGINE_CORRELAZIONE_DEFAULT,
+                     help="una nuova stima sostituisce quella pubblicata solo se la correlazione "
+                          "migliora di piu' di questo margine (evita di rincorrere il rumore su una "
+                          "cresta piatta della griglia az/el)")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)

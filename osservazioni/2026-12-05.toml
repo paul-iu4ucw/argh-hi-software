@@ -27,6 +27,8 @@ chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDRplay via SoapyRemote
 sdr_control = "OnAir, radio collegata con SoapyRemote (rete)"
 gain_db = 36                    # su 47 dB massimi; nessuna saturazione
 frequency_switching = "500 kHz, sempre attivo durante la registrazione (periodo non noto con certezza)"
+riscaldatore_ricevitore = "nessuno (temperatura non controllata)"
+riscaldatore_lna = "nessuno (temperatura non controllata)"
 
 [calibration]
 # Misurata il 7/12 con carico 50 ohm (Y-factor): bagno maria 46 degC (319.15 K) e

@@ -24,7 +24,8 @@ CFG = Config(site_name="test", lat_deg=44.66, lon_deg=10.47, height_m=100, timez
 
 
 def args_ns(**overrides):
-    base = dict(no_stima_puntamento=False, min_profili=12, soglia_correlazione=0.9, data="data/hi4pi")
+    base = dict(no_stima_puntamento=False, min_profili=12, soglia_correlazione=0.9,
+                margine_correlazione=0.01, data="data/hi4pi")
     base.update(overrides)
     return Namespace(**base)
 
@@ -268,6 +269,25 @@ def test_published_pointing_does_not_worsen(monkeypatch, tmp_path):
     state3, meta3, blocks3, result3, cfg3 = analyze(data2, "sess5", "attivo", CFG, args, prev_pt=prev["puntamento"])
     assert state3["fase"] == "registrazione"
     assert state3["puntamento"]["azimut_gradi"] == pytest.approx(other_az, abs=0.01)
+
+
+def test_published_pointing_ignores_improvement_within_margin(monkeypatch):
+    """Un miglioramento di correlazione piu' piccolo di --margine-correlazione non sostituisce il
+    puntamento gia' pubblicato: altrimenti, su una cresta piatta della griglia az/el, il
+    puntamento accettato rincorrerebbe il rumore da un giro all'altro."""
+    accepted_az, accepted_el = CFG.az_deg + 4.0, CFG.el_deg + 2.0
+    other_az = accepted_az + 6.0
+    args = args_ns()
+    prev_pt = dict(azimut_gradi=accepted_az, elevazione_gradi=accepted_el, correlazione=0.95,
+                   profili_usati=16, incertezza_gradi=2.0)
+
+    monkeypatch.setattr("arghhi.compare.fit_pointing",
+                         fake_fit_pointing_factory(other_az, accepted_el, r_stable=0.955))
+    data = make_data(n_profiles=20)
+    state, meta, blocks, result, cfg = analyze(data, "sess6", "attivo", CFG, args, prev_pt=prev_pt)
+    assert state["fase"] == "registrazione"
+    assert state["puntamento"]["azimut_gradi"] == pytest.approx(accepted_az, abs=0.01)
+    assert state["puntamento"]["correlazione"] == pytest.approx(0.95, abs=1e-6)
 
 
 # ---------------------------------------------------------------- scrittura e idempotenza

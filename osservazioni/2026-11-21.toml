@@ -22,6 +22,8 @@ beam_factor_deg = 70.0          # FWHM = beam_factor * lambda / D  (circa 14.8 g
 # solo a scopo documentale
 chain = "feed 1420 MHz, Nooelec SAWbird H1, 5 m di cavo, SDR"
 onair_gain = 70                 # nessuna saturazione
+riscaldatore_ricevitore = "nessuno (temperatura non controllata)"
+riscaldatore_lna = "nessuno (temperatura non controllata)"
 
 [calibration]
 # NON misurata quel giorno. Normalizzata sulla sessione del 29/11: stessa efficienza d'antenna
