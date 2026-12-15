@@ -1,24 +1,47 @@
 {
   "versione": 1,
-  "sessione": "20261213-1840",
-  "stato": "attivo",
-  "inizio_utc": "2026-12-13T17:40:31Z",
-  "ultimo_profilo_utc": "2026-12-14T16:05:35Z",
-  "profili": 135,
+  "sessione": "20261215-1757",
+  "stato": "errore",
+  "inizio_utc": "2026-12-15T16:57:59Z",
+  "ultimo_profilo_utc": "2026-12-16T17:13:02Z",
+  "profili": 145,
   "provvisorio": true,
   "fase": "registrazione",
   "puntamento": {
-    "azimut_gradi": 144.0,
-    "elevazione_gradi": 62.0,
+    "azimut_gradi": 140.0,
+    "elevazione_gradi": 74.0,
     "origine": "stimato dai dati contro HI4PI",
-    "correlazione": 0.968,
-    "profili_usati": 105,
+    "correlazione": 0.981,
+    "profili_usati": 22,
     "incertezza_gradi": 2.0
   },
-  "ra_deg": 353.45,
-  "dec_deg": 20.36,
+  "ra_deg": 7.54,
+  "dec_deg": 31.55,
   "fascio_fwhm_gradi": 14.77,
   "tsys_k": 146.3,
   "tsys_origine": "misurata (carico 50 ohm, Y-factor, 7/12/2026)",
-  "aggiornato_utc": "2026-12-14T16:14:04Z"
+  "aggiornato_utc": "2026-12-19T06:52:31Z",
+  "messaggio": "nessuna registrazione onair_astro_*.sigmf-meta in C:\\Users\\pamar\\AppData\\Local\\OnAir\\recordings",
+  "temperatura": {
+    "28-3cdee3810203": {
+      "ultimo_celsius": 54.25,
+      "ultimo_utc": "2026-12-19T06:52:31Z",
+      "media_celsius": 50.73117647058824,
+      "minimo_celsius": 21.19,
+      "minimo_utc": "2026-12-18T17:29:18Z",
+      "massimo_celsius": 54.38,
+      "massimo_utc": "2026-12-19T04:52:31Z",
+      "campioni": 17
+    },
+    "cpu": {
+      "ultimo_celsius": 51.61,
+      "ultimo_utc": "2026-12-19T06:52:31Z",
+      "media_celsius": 51.50214285714286,
+      "minimo_celsius": 50.63,
+      "minimo_utc": "2026-12-19T00:22:31Z",
+      "massimo_celsius": 52.09,
+      "massimo_utc": "2026-12-19T01:22:31Z",
+      "campioni": 14
+    }
+  }
 }
