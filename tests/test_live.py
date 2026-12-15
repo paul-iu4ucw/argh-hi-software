@@ -153,6 +153,50 @@ def test_current_session_continues_despite_deleted_early_raw(tmp_path):
     assert [r.name for r in group] == ["onair_astro_new"]
 
 
+def test_current_session_dal_unix_forces_new_session(tmp_path):
+    """Con dal_unix non si riusa l'id della sessione precedente anche se la pausa di registrazione
+    e' troppo corta per separarle da sola (es. puntamento cambiato senza fermare la registrazione
+    abbastanza a lungo)."""
+    import os
+    from datetime import datetime, timezone
+
+    cache_root = tmp_path / "cache"
+    old_session_key = "20261207-1702"
+    spettri = cache_root / old_session_key / "spettri"
+    spettri.mkdir(parents=True)
+    old_t0 = T0
+    np.savez(spettri / "onair_astro_old_n1024_t5.npz", spec=np.zeros((10, 1)), stats=np.zeros((10, 2)),
+             tint=5.0, t0=old_t0, fs=FS, fc=F_HI_HZ, size=10)
+
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    new_t0 = old_t0 + 10 * 5.0 + 3600  # dopo la fine della cache, entro MAX_GAP_S
+    new_iso = datetime.fromtimestamp(new_t0, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_recording(raw_dir, "onair_astro_new", new_iso)
+    old_mtime = time.time() - 3600
+    os.utime(raw_dir / "onair_astro_new.sigmf-data", (old_mtime, old_mtime))
+
+    session_key, group = current_session(raw_dir, "Europe/Rome", cache_root=cache_root, now=time.time(),
+                                          dal_unix=new_t0 - 1)
+    assert session_key != old_session_key
+    assert [r.name for r in group] == ["onair_astro_new"]
+
+
+def test_current_session_dal_unix_excludes_earlier_recordings(tmp_path):
+    import os
+    from datetime import datetime
+
+    write_recording(tmp_path, "onair_astro_1420_a", "2026-12-07T15:00:00Z")
+    write_recording(tmp_path, "onair_astro_1420_b", "2026-12-07T15:08:00Z")
+    now = time.time()
+    for n in ("a", "b"):
+        old = now - 3600
+        os.utime(tmp_path / f"onair_astro_1420_{n}.sigmf-data", (old, old))
+    cutoff = datetime.fromisoformat("2026-12-07T15:05:00+00:00").timestamp()
+    session_key, group = current_session(tmp_path, "Europe/Rome", now=now, dal_unix=cutoff)
+    assert [r.name for r in group] == ["onair_astro_1420_b"]
+
+
 def test_current_session_ignores_cache_too_far_in_the_past(tmp_path):
     import os
     from datetime import datetime, timezone

@@ -30,6 +30,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 
@@ -115,22 +116,29 @@ def _continuing_session_key(cache_root, new_start_unix):
     return best[0] if best else None
 
 
-def current_session(raw_dir, timezone_name, requested=None, now=None, cache_root=None):
+def current_session(raw_dir, timezone_name, requested=None, now=None, cache_root=None, dal_unix=None):
     """(id sessione, registrazioni del gruppo piu' recente).
 
     Con `requested` i dati vengono solo dalla cache gia' estratta in precedenza (lista vuota):
     serve per rielaborare una sessione passata senza toccare i dati grezzi. Con `cache_root`,
     se la sessione e' gia' iniziata in una cache precedente (vedi _continuing_session_key) si
-    riusa il suo id anche se i primi file grezzi non ci sono piu'.
+    riusa il suo id anche se i primi file grezzi non ci sono piu'. Con `dal_unix` si ignorano le
+    registrazioni precedenti e non si riusa l'id di una sessione precedente: serve quando il
+    puntamento e' cambiato (es. disco riposizionato) senza una pausa di registrazione abbastanza
+    lunga da separare le sessioni da sola (MAX_GAP_S), cosa che altrimenti mischierebbe dati con
+    puntamento diverso sotto lo stesso id.
     """
     if requested:
         return requested, []
     recs = list_closed_recordings(raw_dir, now)
+    if dal_unix is not None:
+        recs = [r for r in recs if r.t0_unix >= dal_unix]
     if not recs:
-        raise FileNotFoundError(f"nessuna registrazione {ONAIR_GLOB} in {raw_dir}")
+        raise FileNotFoundError(f"nessuna registrazione {ONAIR_GLOB} in {raw_dir}"
+                                 + (f" dopo {datetime.fromtimestamp(dal_unix, timezone.utc)}" if dal_unix else ""))
     group = group_sessions(recs)[-1]
     session_key = session_id(group[0].t0_unix, timezone_name)
-    if cache_root is not None:
+    if cache_root is not None and dal_unix is None:
         session_key = _continuing_session_key(cache_root, group[0].t0_unix) or session_key
     return session_key, group
 
@@ -221,7 +229,8 @@ def _iso(t_unix):
 
 def build_state(cfg, args, log=print):
     """Rileva la sessione corrente, estrae gli spettri mancanti e ne analizza lo stato."""
-    session_key, recs = current_session(args.raw, cfg.timezone, args.sessione, cache_root=args.cache)
+    session_key, recs = current_session(args.raw, cfg.timezone, args.sessione, cache_root=args.cache,
+                                         dal_unix=args.dal_unix)
     cache_dir = Path(args.cache) / session_key / "spettri"
     if recs:
         extract_recordings(recs, cache_dir, cfg.integration_s, cfg.nfft, args.jobs, log)
@@ -375,9 +384,15 @@ def main(argv=None):
                      help="una nuova stima sostituisce quella pubblicata solo se la correlazione "
                           "migliora di piu' di questo margine (evita di rincorrere il rumore su una "
                           "cresta piatta della griglia az/el)")
+    ap.add_argument("--dal", help="ignora le registrazioni precedenti a questo istante locale "
+                     "(AAAA-MM-GGTHH:MM) e inizia comunque una sessione nuova: serve se il "
+                     "puntamento e' cambiato (es. disco riposizionato) senza una pausa di "
+                     "registrazione abbastanza lunga da separare le sessioni da sola")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
+    args.dal_unix = (datetime.strptime(args.dal, "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo(cfg.timezone))
+                      .timestamp()) if args.dal else None
     ensure_worktree(args.repo, args.worktree)
 
     try:
