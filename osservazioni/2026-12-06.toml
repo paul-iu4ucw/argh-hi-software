@@ -11,8 +11,8 @@ height_m = 100.0                # quota assunta
 timezone = "Europe/Rome"
 
 [pointing]
-az_deg = 144.0                  # stimato dai dati (nominale 140)
-el_deg = 38.0                   # stimato dai dati (nominale 32)
+az_deg = 144                  # stimato dai dati (nominale 140)
+el_deg = 38                   # stimato dai dati (nominale 32)
 
 [antenna]
 diameter_m = 1.0                # parabola offset

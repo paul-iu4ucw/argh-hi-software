@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -19,6 +20,19 @@ from .geometry import geometry
 from .reduce import block_average, reduce
 from .sessione import folder_name, rename_folder, resolve_session, session_folder
 from .sigmf import find_recordings
+
+
+def update_pointing_toml(config_path, az_deg, el_deg):
+    """Aggiorna az_deg/el_deg in [pointing] col puntamento stimato da --fit-pointing.
+
+    Il nominale scritto a mano nel file e' solo una stima di partenza approssimativa: una volta
+    stimato il puntamento vero dal confronto con HI4PI, il file va tenuto allineato (si usa sempre
+    il fit, mai il nominale, quindi il nominale deve riflettere la stima piu' recente).
+    """
+    text = Path(config_path).read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^(az_deg\s*=\s*)[-+]?\d+(\.\d+)?", lambda m: f"{m[1]}{az_deg:g}", text, count=1)
+    text = re.sub(r"(?m)^(el_deg\s*=\s*)[-+]?\d+(\.\d+)?", lambda m: f"{m[1]}{el_deg:g}", text, count=1)
+    Path(config_path).write_text(text, encoding="utf-8")
 
 
 def write_csv(path, header, rows):
@@ -104,8 +118,8 @@ def main(argv=None):
             # toglie dal riferimento di banda l'idrogeno presente nei periodi OFF
             result, blocks, comparison = cmp.refine(model, data, geo, cfg, comparison, result,
                                                      log=lambda *_: None)
-            plots.intensity(comparison, out, cfg)
-            print(f"HI4PI: r = {comparison['r']:.3f}, Tsys apparente = {comparison['tsys_k']:.0f} K")
+            print(f"HI4PI (puntamento nominale): r = {comparison['r']:.3f}, "
+                  f"Tsys apparente = {comparison['tsys_k']:.0f} K")
             if args.fit_pointing:
                 fit = cmp.fit_pointing(model, result, blocks, cfg)
                 plots.pointing_map(fit, out, cfg)
@@ -113,6 +127,22 @@ def main(argv=None):
                       f"(r = {fit['best_r']:.3f})")
                 if fit["on_edge"]:
                     print("ATTENZIONE: il massimo e' sul bordo della griglia, la stima non e' affidabile")
+                # l'azimut/elevazione del file di configurazione sono solo un punto di partenza
+                # approssimativo: si usa sempre il puntamento stimato dal confronto con HI4PI, mai
+                # il nominale, per geometria, profili ed eventuale mappa.
+                cfg = cfg.with_pointing(fit["best_az"], fit["best_el"])
+                geo = geometry(data["t"], cfg)
+                result = reduce(data, geo, cfg)
+                blocks = block_average(result, cfg.profile_minutes)
+                comparison = cmp.compare(model, blocks, result, cfg)
+                result, blocks, comparison = cmp.refine(model, data, geo, cfg, comparison, result,
+                                                         log=lambda *_: None)
+                print(f"HI4PI (puntamento stimato): r = {comparison['r']:.3f}, "
+                      f"Tsys apparente = {comparison['tsys_k']:.0f} K")
+                out = rename_folder(out, folder_name(data["t"][0] - half, data["t"][-1] + half,
+                                                      cfg.az_deg, cfg.el_deg, cfg.timezone))
+                update_pointing_toml(args.config, cfg.az_deg, cfg.el_deg)
+            plots.intensity(comparison, out, cfg)
     plots.raw_spectrum(result, out, cfg)
     plots.waterfall(result, out, cfg)
     plots.stability(result, out, cfg)

@@ -14,8 +14,8 @@ height_m = 100.0                # quota assunta
 timezone = "Europe/Rome"
 
 [pointing]
-az_deg = 144.0                  # stimato con --fit-pointing sull'intera sessione (129 profili): r = 0.962
-el_deg = 45.0                   # idem; curva piatta 44-46 (r 0.960-0.962), max a 45
+az_deg = 144                  # stimato con --fit-pointing sull'intera sessione (129 profili): r = 0.962
+el_deg = 45                   # idem; curva piatta 44-46 (r 0.960-0.962), max a 45
 
 [antenna]
 diameter_m = 1.0                # parabola offset

@@ -14,8 +14,8 @@ height_m = 100.0                # quota assunta
 timezone = "Europe/Rome"
 
 [pointing]
-az_deg = 144.0                  # nominale: invariato (da confermare all'avvio)
-el_deg = 60.0                   # nominale: stima di partenza, parabola alzata rispetto al 12/12 (54) - DA CONFERMARE (il fit decide)
+az_deg = 144                  # nominale: invariato (da confermare all'avvio)
+el_deg = 62                   # nominale: stima di partenza, parabola alzata rispetto al 12/12 (54) - DA CONFERMARE (il fit decide)
 
 [antenna]
 diameter_m = 1.0                # parabola offset

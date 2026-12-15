@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from arghhi import C_KMS, F_HI_HZ
+from arghhi.__main__ import update_pointing_toml
 from arghhi.config import Config, beam_fwhm, load_config
 from arghhi.extract import extract, load_spectra
 from arghhi.geometry import geometry
@@ -117,3 +118,23 @@ def test_reduce_recovers_injected_line():
     assert result["v"][profile.argmax()] == pytest.approx(10, abs=2)
     assert profile.max() == pytest.approx(0.2, rel=0.1)
     assert np.abs(profile[result["v"] < -60]).max() < 0.02
+
+
+def test_update_pointing_toml_replaces_only_the_values(tmp_path):
+    """Il nominale scritto a mano e' solo un punto di partenza: deve essere sostituito dalla stima
+    del fit, senza toccare commenti o altre righe."""
+    path = tmp_path / "osservazione.toml"
+    path.write_text(
+        "[pointing]\n"
+        "az_deg = 144.0                  # nominale: invariato (da confermare)\n"
+        "el_deg = 60.0                   # nominale: stima di partenza\n"
+        "\n"
+        "[antenna]\n"
+        "diameter_m = 1.0\n",
+        encoding="utf-8",
+    )
+    update_pointing_toml(path, 146.0, 62.0)
+    text = path.read_text(encoding="utf-8")
+    assert "az_deg = 146                  # nominale: invariato (da confermare)\n" in text
+    assert "el_deg = 62                   # nominale: stima di partenza\n" in text
+    assert "diameter_m = 1.0\n" in text
