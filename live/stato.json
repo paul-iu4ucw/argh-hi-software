@@ -1,24 +1,46 @@
 {
   "versione": 1,
-  "sessione": "20261213-1840",
+  "sessione": "20261225-1906",
   "stato": "attivo",
-  "inizio_utc": "2026-12-13T17:40:31Z",
-  "ultimo_profilo_utc": "2026-12-14T16:05:35Z",
-  "profili": 135,
+  "inizio_utc": "2026-12-25T18:06:29Z",
+  "ultimo_profilo_utc": "2026-12-26T14:11:31Z",
+  "profili": 99,
   "provvisorio": true,
   "fase": "registrazione",
   "puntamento": {
-    "azimut_gradi": 144.0,
-    "elevazione_gradi": 62.0,
+    "azimut_gradi": 128.0,
+    "elevazione_gradi": 26.0,
     "origine": "stimato dai dati contro HI4PI",
-    "correlazione": 0.968,
-    "profili_usati": 105,
+    "correlazione": 0.994,
+    "profili_usati": 13,
     "incertezza_gradi": 2.0
   },
-  "ra_deg": 353.45,
-  "dec_deg": 20.36,
+  "ra_deg": 4.69,
+  "dec_deg": -5.05,
   "fascio_fwhm_gradi": 14.77,
   "tsys_k": 146.3,
   "tsys_origine": "misurata (carico 50 ohm, Y-factor, 7/12/2026)",
-  "aggiornato_utc": "2026-12-14T16:14:04Z"
+  "temperatura": {
+    "28-3cdee3810203": {
+      "ultimo_celsius": 29.94,
+      "ultimo_utc": "2026-12-26T14:22:40Z",
+      "media_celsius": 36.7959900990099,
+      "minimo_celsius": 18.81,
+      "minimo_utc": "2026-12-20T11:52:30Z",
+      "massimo_celsius": 60.19,
+      "massimo_utc": "2026-12-19T16:22:49Z",
+      "campioni": 202
+    },
+    "cpu": {
+      "ultimo_celsius": 37.0,
+      "ultimo_utc": "2026-12-26T14:22:40Z",
+      "media_celsius": 41.39507537688443,
+      "minimo_celsius": 28.72,
+      "minimo_utc": "2026-12-24T06:38:14Z",
+      "massimo_celsius": 61.84,
+      "massimo_utc": "2026-12-19T16:22:49Z",
+      "campioni": 199
+    }
+  },
+  "aggiornato_utc": "2026-12-26T14:24:32Z"
 }
