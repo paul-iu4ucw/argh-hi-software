@@ -20,6 +20,21 @@ per questo la sessione passa per fasi (campo "fase" di live/stato.json):
                 puntamento stimato).
   fermo         la registrazione e' finita; restano gli ultimi dati validi.
 
+Se il file di configurazione ha [receiver].temperatura_url, ogni giro legge anche la temperatura
+del ricevitore (GET sull'endpoint) e pubblica in stato.json, campo "temperatura", le statistiche
+per sensore (ultimo valore, media, minimo e massimo con l'orario) lette dal log locale
+(--temperatura-log, mai azzerato): e' una proprieta' del sito, indipendente da fase/sessione.
+
+Ogni giro, appena estratti gli spettri di nuove registrazioni, le comprime e le cancella da --raw
+(dopo verifica, come arghhi.archivia --cancella) se c'e' un disco esterno disponibile (mai su C:,
+l'unico sempre presente): e' il modo con cui lo spazio si libera da solo, senza aspettare
+un'archiviazione manuale. Se il disco non c'e' si salta e si riprova al giro successivo; i dati
+restano comunque al sicuro negli spettri gia' estratti in cache. Una sola cartella per sessione
+(rinominata con l'orario di fine piu' recente a ogni giro, come output/<sessione>/), con i pezzi
+numerati in ordine di arrivo (parte1.zip, parte2.zip, ...: non si sa in anticipo quanti saranno).
+--no-archivia disattiva questo comportamento (solo per prove, o per continuare ad archiviare a
+mano).
+
 Uso:  python -m arghhi.live --config osservazioni/2026-12-07.toml
 """
 import argparse
@@ -36,6 +51,8 @@ import numpy as np
 
 from . import __version__
 from . import compare as cmp
+from . import temperatura as temp
+from .archivia import archive_session_incrementally, default_archive_dir
 from .config import load_config
 from .extract import extract_recordings
 from .extract import load_spectra
@@ -53,6 +70,8 @@ RECORDING_RECENT_S = 15 * 60    # oltre questa eta' l'ultima registrazione chius
 MIN_PROFILI_DEFAULT = 12                  # 2 ore a 10 min/profilo
 SOGLIA_CORRELAZIONE_DEFAULT = 0.9
 MARGINE_CORRELAZIONE_DEFAULT = 0.01       # evita di rincorrere una cresta piatta nella griglia
+
+ARCHIVIO_BLOCCO_GB_DEFAULT = 10.0
 
 
 # ---------------------------------------------------------------- sessione corrente
@@ -222,6 +241,47 @@ def commit_and_push(worktree_dir, push=True, log=print):
         log(f"non pubblicato (--no-push); file in {worktree_dir}")
 
 
+# ---------------------------------------------------------------- temperatura del ricevitore
+def rileva_temperatura(cfg, log_path, timeout, log=print):
+    """Statistiche aggiornate di temperatura, o {} se non configurata/non raggiungibile.
+
+    Il campione viene accodato al log solo se la lettura riesce; se il sensore non risponde si
+    pubblicano comunque le statistiche gia' in archivio (il log non si azzera mai da solo).
+    """
+    if not cfg.temperatura_url:
+        return {}
+    try:
+        letture = temp.leggi(cfg.temperatura_url, timeout)
+        temp.registra(log_path, letture)
+    except (OSError, ValueError, KeyError) as exc:
+        log(f"ATTENZIONE: lettura temperatura fallita: {exc}")
+    return temp.statistiche(log_path)
+
+
+# ---------------------------------------------------------------- archiviazione dei grezzi
+def archivia_se_possibile(raw_dir, recs, cfg, session_key, blocco_gb, log=print):
+    """Comprime e cancella (dopo verifica) le registrazioni appena estratte, se c'e' un disco
+    esterno disponibile. Mai su C: (l'unico sempre presente): se il disco esterno non c'e', si
+    salta l'archiviazione invece di rischiare di riempire il sistema; le registrazioni restano
+    nella cartella di OnAir e vengono riprovate al giro successivo (restano comunque gia' al
+    sicuro negli spettri estratti in cache).
+
+    Una sola cartella per sessione (vedi archive_session_incrementally): niente cartella nuova
+    a ogni giro.
+    """
+    if not recs:
+        return
+    dest = default_archive_dir(required=True)
+    if dest is None:
+        log("archiviazione saltata: nessun disco esterno disponibile")
+        return
+    try:
+        archive_session_incrementally(raw_dir, dest, cfg, session_key, recs,
+                                       chunk_bytes=int(blocco_gb * 1e9), delete_source=True, log=log)
+    except Exception as exc:
+        log(f"ATTENZIONE: archiviazione fallita: {exc}")
+
+
 # ---------------------------------------------------------------- orchestrazione
 def _iso(t_unix):
     return datetime.fromtimestamp(t_unix, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -236,6 +296,8 @@ def build_state(cfg, args, log=print):
         extract_recordings(recs, cache_dir, cfg.integration_s, cfg.nfft, args.jobs, log)
         end_unix = recs[-1].t0_unix + recs[-1].duration_s
         stato = "attivo" if time.time() - end_unix < RECORDING_RECENT_S else "fermo"
+        if not args.no_archivia:
+            archivia_se_possibile(args.raw, recs, cfg, session_key, args.archivio_blocco_gb, log)
     else:
         stato = "fermo"
     # non solo gli spettri di `recs`: un file grezzo puo' essere stato cancellato (per fare
@@ -388,12 +450,22 @@ def main(argv=None):
                      "(AAAA-MM-GGTHH:MM) e inizia comunque una sessione nuova: serve se il "
                      "puntamento e' cambiato (es. disco riposizionato) senza una pausa di "
                      "registrazione abbastanza lunga da separare le sessioni da sola")
+    ap.add_argument("--temperatura-log", default="temperatura.jsonl",
+                     help="log (jsonl, solo in append) dei campioni del sensore di temperatura "
+                          "del ricevitore, se configurato ([receiver].temperatura_url)")
+    ap.add_argument("--temperatura-timeout", type=float, default=temp.TIMEOUT_S)
+    ap.add_argument("--no-archivia", action="store_true",
+                     help="non comprimere mai i dati grezzi di --raw (per prove, o se si preferisce "
+                          "continuare ad archiviare a mano)")
+    ap.add_argument("--archivio-blocco-gb", type=float, default=ARCHIVIO_BLOCCO_GB_DEFAULT,
+                     help="dimensione di ogni blocco ZIP, in GB (vedi arghhi.archivia)")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
     args.dal_unix = (datetime.strptime(args.dal, "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo(cfg.timezone))
                       .timestamp()) if args.dal else None
     ensure_worktree(args.repo, args.worktree)
+    temperatura = rileva_temperatura(cfg, args.temperatura_log, args.temperatura_timeout)
 
     try:
         state, meta, blocks, result, cfg_final = build_state(cfg, args)
@@ -411,6 +483,8 @@ def main(argv=None):
         cfg_final = cfg
         print(f"ATTENZIONE: analisi fallita: {exc}", file=sys.stderr)
 
+    if temperatura:
+        state["temperatura"] = temperatura
     write_live(args.worktree, state["sessione"], state, meta, blocks, result, cfg_final)
     if state["sessione"]:
         maybe_drop_promoted(args.repo, args.worktree, state["sessione"])

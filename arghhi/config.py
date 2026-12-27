@@ -33,6 +33,7 @@ class Config:
     map_velocity_limits_kms: tuple | None = None  # intervallo affidabile
     tsys_source: str = "misurata (caldo/freddo)"
     tsys_k: float | None = None  # misurata (caldo/freddo)
+    temperatura_url: str | None = None  # GET sul sensore di temperatura del ricevitore, se presente
 
     def with_pointing(self, az_deg=None, el_deg=None):
         return replace(self,
@@ -50,6 +51,7 @@ def load_config(path):
     with Path(path).open("rb") as f:
         raw = tomllib.load(f)
     site, point, ant = raw["site"], raw["pointing"], raw["antenna"]
+    receiver = raw.get("receiver", {})
     proc = dict(raw.get("processing", {}))
     if "gain_window_kms" in proc:
         proc["gain_window_kms"] = tuple(tuple(w) for w in proc["gain_window_kms"])
@@ -67,4 +69,5 @@ def load_config(path):
                   az_deg=point["az_deg"], el_deg=point["el_deg"],
                   diameter_m=ant["diameter_m"], beam_fwhm_deg=float(fwhm),
                   tsys_k=raw.get("calibration", {}).get("tsys_k"),
-                  tsys_source=raw.get("calibration", {}).get("source", Config.tsys_source), **proc)
+                  tsys_source=raw.get("calibration", {}).get("source", Config.tsys_source),
+                  temperatura_url=receiver.get("temperatura_url"), **proc)

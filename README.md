@@ -215,6 +215,35 @@ azione "Avvia un programma" con `<repo>\.venv\Scripts\python.exe`, argomenti `-m
 --config osservazioni\<data>.toml`, cartella di lavoro `<repo>` (la radice del repository: lo
 script resta sempre su `main` lì, pubblicando solo nella worktree separata).
 
+#### Temperatura del ricevitore
+
+Se il file di configurazione ha `[receiver].temperatura_url` (per esempio
+`http://192.168.1.227:8000/api/temperature`, risposta attesa
+`{"timestamp": ..., "sensors": [{"id": "...", "celsius": ...}, ...]}`), ogni esecuzione legge
+anche la temperatura e pubblica in `stato.json`, campo `temperatura`, le statistiche per sensore
+(`ultimo_celsius`, `media_celsius`, `minimo_celsius`/`minimo_utc`, `massimo_celsius`/
+`massimo_utc`, `campioni`). È una proprietà del sito, indipendente dalla sessione: i campioni si
+accumulano in un log locale che non si azzera mai (`--temperatura-log`, default
+`temperatura.jsonl`, non in git), così minimo e massimo restano quelli di sempre e il grafico di
+stabilità copre tutta la storia, non solo la sessione corrente. Se la lettura fallisce (sensore
+spento, rete, ecc.) si pubblicano comunque le ultime statistiche disponibili, con un avviso sullo
+standard error.
+
+#### Archiviazione automatica dei dati grezzi
+
+Appena estratti gli spettri di registrazioni nuove, `arghhi.live` le comprime e le cancella da
+`--raw` (stessa logica, a blocchi verificati, di `arghhi.archivia --cancella`) se trova un disco
+esterno disponibile (mai su `C:`, l'unico sempre presente: se manca si salta e si riprova al giro
+successivo, senza perdere nulla, perché i dati restano negli spettri già estratti in cache).
+Sostituisce lo spostamento manuale in `raw/` per le sessioni seguite da `live`: lo spazio si libera
+da solo invece di accumularsi fino a riempire il disco. A differenza di `arghhi.archivia` (un
+batch concluso, un nome di cartella, pezzi `parteXXdiYY.zip` col totale noto subito), qui la
+sessione cresce nel tempo: una sola cartella per sessione (rinominata con l'orario di fine più
+recente a ogni giro, come `output/<sessione>/`), pezzi numerati in ordine di arrivo (`parte1.zip`,
+`parte2.zip`, ...), senza sapere in anticipo quanti saranno. `--no-archivia` disattiva questo
+comportamento (per prove, o per chi preferisce continuare ad archiviare a mano);
+`--archivio-blocco-gb` (default 10) imposta la dimensione dei blocchi ZIP.
+
 ## Risultati (in `output/<sessione>/`)
 
 Ogni sessione ha la sua cartella, con data, orari e puntamento nel nome (per esempio

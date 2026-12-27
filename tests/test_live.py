@@ -12,7 +12,7 @@ from arghhi import F_HI_HZ
 from arghhi.config import Config
 from arghhi.live import (analyze, commit_and_push, current_session, ensure_worktree,
                           group_sessions, list_closed_recordings, maybe_drop_promoted,
-                          read_previous_state, write_live)
+                          read_previous_state, rileva_temperatura, write_live)
 from arghhi.mappe import read_observation
 
 FS = 2.5e6
@@ -428,3 +428,96 @@ def test_maybe_drop_promoted_removes_csv_present_on_main(repo_with_origin):
     maybe_drop_promoted(repo, worktree, "20261206-1111")
     assert not (worktree / "live" / "dati" / "20261206-1111.csv").exists()
     assert (worktree / "live" / "dati" / "20261207-1602.csv").exists()
+
+
+# ---------------------------------------------------------------- temperatura del ricevitore
+def test_rileva_temperatura_senza_url_non_fa_nulla(tmp_path):
+    cfg = CFG  # temperatura_url non impostato
+    assert rileva_temperatura(cfg, tmp_path / "temperatura.jsonl", timeout=5.0) == {}
+
+
+def test_rileva_temperatura_registra_e_pubblica_statistiche(monkeypatch, tmp_path):
+    from dataclasses import replace
+    cfg = replace(CFG, temperatura_url="http://sensore/api/temperature")
+    monkeypatch.setattr("arghhi.live.temp.leggi", lambda url, timeout: [("28-abc", 21.5)])
+
+    stats = rileva_temperatura(cfg, tmp_path / "temperatura.jsonl", timeout=5.0)
+    assert stats["28-abc"]["ultimo_celsius"] == 21.5
+    assert stats["28-abc"]["campioni"] == 1
+
+
+def test_rileva_temperatura_sensore_irraggiungibile_mantiene_le_statistiche_precedenti(monkeypatch, tmp_path):
+    from dataclasses import replace
+    cfg = replace(CFG, temperatura_url="http://sensore/api/temperature")
+    log = tmp_path / "temperatura.jsonl"
+
+    monkeypatch.setattr("arghhi.live.temp.leggi", lambda url, timeout: [("28-abc", 20.0)])
+    rileva_temperatura(cfg, log, timeout=5.0)
+
+    def fallisce(url, timeout):
+        raise OSError("sensore irraggiungibile")
+    monkeypatch.setattr("arghhi.live.temp.leggi", fallisce)
+    stats = rileva_temperatura(cfg, log, timeout=5.0)
+    assert stats["28-abc"]["ultimo_celsius"] == 20.0
+    assert stats["28-abc"]["campioni"] == 1
+
+
+# ---------------------------------------------------------------- archiviazione automatica
+SESSION_KEY = "20261207-1458"
+
+
+def test_archivia_se_possibile_senza_registrazioni_non_fa_nulla(monkeypatch, tmp_path):
+    from arghhi.live import archivia_se_possibile
+    monkeypatch.setattr("arghhi.live.default_archive_dir", lambda required: None)
+    archivia_se_possibile(tmp_path, [], CFG, SESSION_KEY, blocco_gb=10.0)  # non deve sollevare
+
+
+def test_archivia_se_possibile_salta_se_nessun_disco(monkeypatch, tmp_path):
+    from arghhi.live import archivia_se_possibile
+    write_recording(tmp_path, "onair_astro_1420_a", "2026-12-07T15:00:00Z")
+    import os
+    os.utime(tmp_path / "onair_astro_1420_a.sigmf-data", (time.time() - 1000, time.time() - 1000))
+    recs = list_closed_recordings(tmp_path)
+
+    monkeypatch.setattr("arghhi.live.default_archive_dir", lambda required: None)
+    chiamato = []
+    monkeypatch.setattr("arghhi.live.archive_session_incrementally", lambda *a, **k: chiamato.append(True))
+
+    archivia_se_possibile(tmp_path, recs, CFG, SESSION_KEY, blocco_gb=10.0)
+    assert not chiamato
+    assert (tmp_path / "onair_astro_1420_a.sigmf-data").exists()
+
+
+def test_archivia_se_possibile_comprime_e_cancella(monkeypatch, tmp_path):
+    from arghhi.live import archivia_se_possibile
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    dest = tmp_path / "D"
+    dest.mkdir()
+    write_recording(raw, "onair_astro_1420_a", "2026-12-07T15:00:00Z")
+    import os
+    os.utime(raw / "onair_astro_1420_a.sigmf-data", (time.time() - 1000, time.time() - 1000))
+    recs = list_closed_recordings(raw)
+
+    monkeypatch.setattr("arghhi.live.default_archive_dir", lambda required: dest)
+    archivia_se_possibile(raw, recs, CFG, SESSION_KEY, blocco_gb=10.0)
+
+    assert not (raw / "onair_astro_1420_a.sigmf-data").exists()
+    assert any(dest.glob("*/parte1.zip"))
+
+
+def test_archivia_se_possibile_ignora_errori(monkeypatch, tmp_path):
+    from arghhi.live import archivia_se_possibile
+    write_recording(tmp_path, "onair_astro_1420_a", "2026-12-07T15:00:00Z")
+    import os
+    os.utime(tmp_path / "onair_astro_1420_a.sigmf-data", (time.time() - 1000, time.time() - 1000))
+    recs = list_closed_recordings(tmp_path)
+
+    monkeypatch.setattr("arghhi.live.default_archive_dir", lambda required: tmp_path / "D")
+
+    def fallisce(*a, **k):
+        raise OSError("disco scollegato a meta' scrittura")
+    monkeypatch.setattr("arghhi.live.archive_session_incrementally", fallisce)
+
+    archivia_se_possibile(tmp_path, recs, CFG, SESSION_KEY, blocco_gb=10.0)  # non deve propagare
+    assert (tmp_path / "onair_astro_1420_a.sigmf-data").exists()

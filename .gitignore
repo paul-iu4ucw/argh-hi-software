@@ -8,6 +8,7 @@ raw_esclusi/
 calibrazioni/raw_*/
 live_worktree/
 live_cache/
+temperatura.jsonl
 *.cs8
 *.sigmf-data
 *.fits
